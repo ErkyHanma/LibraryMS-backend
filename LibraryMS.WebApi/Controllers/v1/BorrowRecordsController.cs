@@ -87,13 +87,13 @@ namespace LibraryMS.WebApi.Controllers.v1
 
         // POST
         [HttpPost]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}")]
         [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(BorrowRecordDto))]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> AddBorrowRecord([FromBody] AddBorrowRecordDto dto)
         {
-
+            dto.ProcessedByUserId = CurrentUserId;
             var addedBorrowRecord = await _borrowRecordService.AddBorrowRecordAsync(dto);
 
             if (addedBorrowRecord == null)
@@ -114,7 +114,7 @@ namespace LibraryMS.WebApi.Controllers.v1
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> ReturnBorrowRecord(int id)
         {
-            var isSuccess = await _borrowRecordService.ReturnBorrowedRecordAsync(id);
+            var isSuccess = await _borrowRecordService.ReturnBorrowedRecordAsync(id, CurrentUserId);
             if (!isSuccess)
                 return BadRequest("Failed to return borrow record.");
 

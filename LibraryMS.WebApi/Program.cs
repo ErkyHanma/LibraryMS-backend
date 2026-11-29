@@ -7,6 +7,7 @@ using LibraryMS.Infrastructure.Persistence.IOC;
 using LibraryMS.Infrastructure.Shared.IOC;
 using LibraryMS.WebApi.Extensions;
 using LibraryMS.WebApi.Handlers;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Serialization;
@@ -39,6 +40,7 @@ builder.Services.AddSharedLayerIOC(builder.Configuration);
 builder.Services.Configure<LoanPolicy>(builder.Configuration.GetSection("LoanPolicy"));
 
 
+builder.Services.AddDataProtection();
 builder.Services.AddHealthChecks();
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();

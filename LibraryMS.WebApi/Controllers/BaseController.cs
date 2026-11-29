@@ -6,5 +6,6 @@ namespace LibraryMS.WebApi.Controllers
     [ApiController]
     public abstract class BaseController : ControllerBase
     {
+        protected string? CurrentUserId => User.FindFirst("uid")?.Value;
     }
 }
