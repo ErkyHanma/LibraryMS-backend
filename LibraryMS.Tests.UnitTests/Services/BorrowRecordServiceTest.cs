@@ -395,7 +395,9 @@ namespace LibraryMS.Tests.UnitTests.Services
         {
             var service = CreateService();
             var context = new LibraryMSContext(_dbContextOptions);
-            context.Books.Add(CreateBook(1));
+            var book = CreateBook(1);
+            book.AvailableCopies = book.TotalCopies - 1;
+            context.Books.Add(book);
             context.BorrowRecords.Add(CreateBorrowRecord(1));
             await context.SaveChangesAsync();
 
