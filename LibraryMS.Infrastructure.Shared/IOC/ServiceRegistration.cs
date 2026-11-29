@@ -20,6 +20,7 @@ namespace LibraryMS.Infrastructure.Shared.IOC
             services.AddScoped<IEmailService, EmailService>();
             services.AddScoped<IEmailTemplateService, EmailTemplateService>();
             services.AddScoped<ICloudinaryService, CloudinaryService>();
+            services.AddScoped<IPickupPassTokenService, PickupPassTokenService>();
             #endregion
         }
 
