@@ -141,8 +141,11 @@ namespace LibraryMS.Core.Application.Services
 
         }
 
-        public async Task<PaginatedResult<BorrowRecordDto>> GetAllByUserIdAsync(string userId, string? search, string? status, string? order = "desc", int page = 1, int limit = 10)
+        public async Task<PaginatedResult<BorrowRecordDto>> GetAllByUserIdAsync(string userId, string currentUserId, bool isAdmin, string? search, string? status, string? order = "desc", int page = 1, int limit = 10)
         {
+            if (!isAdmin && userId != currentUserId)
+                throw ApiException.Forbidden("You are not allowed to view this user's borrow records.");
+
             // Validate parameters
             if (page < 1) page = 1;
             if (limit < 1) limit = 10;
@@ -235,7 +238,7 @@ namespace LibraryMS.Core.Application.Services
             };
         }
 
-        public async Task<BorrowRecordDto?> GetById(int borrowRecordId)
+        public async Task<BorrowRecordDto?> GetById(int borrowRecordId, string currentUserId, bool isAdmin)
         {
 
             var borrowRecord = await _borrowRecordRepository
@@ -244,6 +247,9 @@ namespace LibraryMS.Core.Application.Services
 
             if (borrowRecord == null)
                 return null;
+
+            if (!isAdmin && borrowRecord.UserId != currentUserId)
+                throw ApiException.Forbidden("You are not allowed to view this borrow record.");
 
             // get the borrow record the user information
             var userDto = await _userService.GetById(borrowRecord.UserId);
@@ -359,9 +365,17 @@ namespace LibraryMS.Core.Application.Services
             };
         }
 
-        public async Task<bool> ReturnBorrowedRecordAsync(int borrowRecordId, string? returnedByUserId = null)
+        public async Task<bool> ReturnBorrowedRecordAsync(int borrowRecordId, string currentUserId, bool isAdmin)
         {
-            return await _borrowRecordRepository.ReturnBorrowedRecordAsync(borrowRecordId, returnedByUserId);
+            var borrowRecord = await _borrowRecordRepository.GetByIdAsync(borrowRecordId);
+
+            if (borrowRecord == null)
+                throw ApiException.NotFound($"Borrowed record with ID {borrowRecordId} not found");
+
+            if (!isAdmin && borrowRecord.UserId != currentUserId)
+                throw ApiException.Forbidden("You are not allowed to return this borrow record.");
+
+            return await _borrowRecordRepository.ReturnBorrowedRecordAsync(borrowRecordId, currentUserId);
         }
 
 

@@ -39,6 +39,8 @@ namespace LibraryMS.WebApi.Controllers.v1
         [HttpGet("user/{userId}")]
         [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}, {nameof(Roles.Demo)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BorrowRecordDto))]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetAllBorrowRecordByUserId(
             string userId,
@@ -49,7 +51,13 @@ namespace LibraryMS.WebApi.Controllers.v1
             [FromQuery] string? order)
 
         {
-            var dtoList = await _borrowRecordService.GetAllByUserIdAsync(userId, search, status, order, page, limit);
+            var currentUserId = CurrentUserId;
+
+            if (string.IsNullOrEmpty(currentUserId))
+                return Unauthorized();
+
+            var isAdmin = User.IsInRole(nameof(Roles.Admin));
+            var dtoList = await _borrowRecordService.GetAllByUserIdAsync(userId, currentUserId, isAdmin, search, status, order, page, limit);
             return Ok(dtoList);
         }
 
@@ -73,10 +81,19 @@ namespace LibraryMS.WebApi.Controllers.v1
         [HttpGet("{id}")]
         [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}, {nameof(Roles.Demo)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BorrowRecordDto))]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetBorrowRecordById(int id)
         {
-            var dto = await _borrowRecordService.GetById(id);
+            var currentUserId = CurrentUserId;
+
+            if (string.IsNullOrEmpty(currentUserId))
+                return Unauthorized();
+
+            var isAdmin = User.IsInRole(nameof(Roles.Admin));
+            var dto = await _borrowRecordService.GetById(id, currentUserId, isAdmin);
 
             if (dto == null)
                 return NotFound($"Borrow record with ID {id} not found");
@@ -109,12 +126,20 @@ namespace LibraryMS.WebApi.Controllers.v1
         [HttpPatch("{id}/return")]
         [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}")]
         [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> ReturnBorrowRecord(int id)
         {
-            var isSuccess = await _borrowRecordService.ReturnBorrowedRecordAsync(id, CurrentUserId);
+            var currentUserId = CurrentUserId;
+
+            if (string.IsNullOrEmpty(currentUserId))
+                return Unauthorized();
+
+            var isAdmin = User.IsInRole(nameof(Roles.Admin));
+            var isSuccess = await _borrowRecordService.ReturnBorrowedRecordAsync(id, currentUserId, isAdmin);
             if (!isSuccess)
                 return BadRequest("Failed to return borrow record.");
 

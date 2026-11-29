@@ -14,6 +14,7 @@ using LibraryMS.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Moq;
+using System.Net;
 
 namespace LibraryMS.Tests.UnitTests.Services
 {
@@ -180,10 +181,42 @@ namespace LibraryMS.Tests.UnitTests.Services
                 .Setup(u => u.GetById(It.IsAny<string>()))
                 .ReturnsAsync(CreateUserDto());
 
-            var result = await service.GetAllByUserIdAsync("user-1", null, null);
+            var result = await service.GetAllByUserIdAsync("user-1", "user-1", false, null, null);
 
             result.Data.Should().HaveCount(1);
             result.Data.First().User!.Id.Should().Be("user-1");
+        }
+
+        [Fact]
+        public async Task GetAllByUserIdAsync_Should_Forbid_Another_Users_Records()
+        {
+            var service = CreateService();
+
+            var exception = await Assert.ThrowsAsync<ApiException>(() =>
+                service.GetAllByUserIdAsync("user-2", "user-1", false, null, null));
+
+            exception.StatusCode.Should().Be((int)HttpStatusCode.Forbidden);
+        }
+
+        [Fact]
+        public async Task GetAllByUserIdAsync_Should_Allow_Admin_To_Read_Another_Users_Records()
+        {
+            var service = CreateService();
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            context.Books.Add(CreateBook(1));
+            context.BorrowRecords.Add(CreateBorrowRecord(1, userId: "user-2"));
+
+            await context.SaveChangesAsync();
+
+            _userServiceMock
+                .Setup(u => u.GetById(It.IsAny<string>()))
+                .ReturnsAsync(CreateUserDto("user-2"));
+
+            var result = await service.GetAllByUserIdAsync("user-2", "admin-1", true, null, null);
+
+            result.Data.Should().HaveCount(1);
+            result.Data.First().User!.Id.Should().Be("user-2");
         }
 
 
@@ -201,7 +234,7 @@ namespace LibraryMS.Tests.UnitTests.Services
                 .Setup(u => u.GetById(It.IsAny<string>()))
                 .ReturnsAsync(CreateUserDto());
 
-            var result = await service.GetById(1);
+            var result = await service.GetById(1, "user-1", false);
 
             result.Should().NotBeNull();
             result!.BorrowRecordId.Should().Be(1);
@@ -212,9 +245,45 @@ namespace LibraryMS.Tests.UnitTests.Services
         {
             var service = CreateService();
 
-            var result = await service.GetById(999);
+            var result = await service.GetById(999, "user-1", false);
 
             result.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task GetById_Should_Forbid_Another_Users_Record()
+        {
+            var service = CreateService();
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            context.Books.Add(CreateBook(1));
+            context.BorrowRecords.Add(CreateBorrowRecord(1, userId: "user-2"));
+            await context.SaveChangesAsync();
+
+            var exception = await Assert.ThrowsAsync<ApiException>(() =>
+                service.GetById(1, "user-1", false));
+
+            exception.StatusCode.Should().Be((int)HttpStatusCode.Forbidden);
+        }
+
+        [Fact]
+        public async Task GetById_Should_Allow_Admin_To_Read_Another_Users_Record()
+        {
+            var service = CreateService();
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            context.Books.Add(CreateBook(1));
+            context.BorrowRecords.Add(CreateBorrowRecord(1, userId: "user-2"));
+            await context.SaveChangesAsync();
+
+            _userServiceMock
+                .Setup(u => u.GetById("user-2"))
+                .ReturnsAsync(CreateUserDto("user-2"));
+
+            var result = await service.GetById(1, "admin-1", true);
+
+            result.Should().NotBeNull();
+            result!.User!.Id.Should().Be("user-2");
         }
 
         [Fact]
@@ -401,9 +470,54 @@ namespace LibraryMS.Tests.UnitTests.Services
             context.BorrowRecords.Add(CreateBorrowRecord(1));
             await context.SaveChangesAsync();
 
-            var result = await service.ReturnBorrowedRecordAsync(1);
+            var result = await service.ReturnBorrowedRecordAsync(1, "user-1", false);
 
             result.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task ReturnBorrowedRecordAsync_Should_Forbid_Another_Users_Record()
+        {
+            var service = CreateService();
+            var context = new LibraryMSContext(_dbContextOptions);
+            context.Books.Add(CreateBook(1));
+            context.BorrowRecords.Add(CreateBorrowRecord(1, userId: "user-2"));
+            await context.SaveChangesAsync();
+
+            var exception = await Assert.ThrowsAsync<ApiException>(() =>
+                service.ReturnBorrowedRecordAsync(1, "user-1", false));
+
+            exception.StatusCode.Should().Be((int)HttpStatusCode.Forbidden);
+
+            var storedRecord = await new LibraryMSContext(_dbContextOptions).BorrowRecords.FindAsync(1);
+            storedRecord!.ReturnDate.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task ReturnBorrowedRecordAsync_Should_Allow_Admin_To_Return_Another_Users_Record()
+        {
+            var service = CreateService();
+            var context = new LibraryMSContext(_dbContextOptions);
+            var book = CreateBook(1);
+            book.AvailableCopies = book.TotalCopies - 1;
+            context.Books.Add(book);
+            context.BorrowRecords.Add(CreateBorrowRecord(1, userId: "user-2"));
+            await context.SaveChangesAsync();
+
+            var result = await service.ReturnBorrowedRecordAsync(1, "admin-1", true);
+
+            result.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task ReturnBorrowedRecordAsync_Should_Throw_NotFound_When_Record_Missing()
+        {
+            var service = CreateService();
+
+            var exception = await Assert.ThrowsAsync<ApiException>(() =>
+                service.ReturnBorrowedRecordAsync(999, "user-1", false));
+
+            exception.StatusCode.Should().Be((int)HttpStatusCode.NotFound);
         }
 
     }
