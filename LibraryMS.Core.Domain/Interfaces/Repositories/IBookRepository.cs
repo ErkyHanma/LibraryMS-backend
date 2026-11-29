@@ -7,5 +7,8 @@ namespace LibraryMS.Core.Domain.Interfaces.Repositories
     {
         Task<Book?> AddBookWithCategories(Book entity, List<int> categoryIds);
         Task<Book?> EditBookWithCategories(Book newEntity, int id, List<int> categoryIds);
+        Task<bool> TryDecrementAvailableCopiesAsync(int bookId);
+        Task<bool> TryIncrementAvailableCopiesAsync(int bookId);
+        Task<int> CountCommittedCopiesAsync(int bookId);
     }
 }

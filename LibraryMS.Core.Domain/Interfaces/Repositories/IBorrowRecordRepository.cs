@@ -5,6 +5,6 @@ namespace LibraryMS.Core.Domain.Interfaces.Repositories
 {
     public interface IBorrowRecordRepository : IGenericRepository<BorrowRecord>
     {
-        Task<bool> ReturnBorrowedRecordAsync(int borrowedRecordId);
+        Task<bool> ReturnBorrowedRecordAsync(int borrowedRecordId, string? returnedByUserId = null);
     }
 }
