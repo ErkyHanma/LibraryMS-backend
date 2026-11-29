@@ -296,8 +296,11 @@ namespace LibraryMS.Infrastructure.Identity.Services
             return userDto;
         }
 
-        public async Task<UserProfileDto?> GetProfileById(string Id)
+        public async Task<UserProfileDto?> GetProfileById(string Id, string currentUserId, bool isAdmin)
         {
+            if (!isAdmin && Id != currentUserId)
+                throw ApiException.Forbidden("You are not allowed to view this profile.");
+
             var user = await _userManager.FindByIdAsync(Id);
 
             if (user == null)
@@ -381,8 +384,10 @@ namespace LibraryMS.Infrastructure.Identity.Services
             return result.Succeeded;
         }
 
-        public async Task<UserDto> EditUserAsync(string id, EditUserDto dto)
+        public async Task<UserDto> EditUserAsync(string id, EditUserDto dto, string currentUserId, bool isAdmin)
         {
+            if (!isAdmin && id != currentUserId)
+                throw ApiException.Forbidden("You are not allowed to edit this profile.");
 
             ImageUploadResultDto? newImage = null;
             var existingProfileImageKey = string.Empty;

@@ -12,10 +12,10 @@ namespace LibraryMS.Core.Application.Interfaces
         Task<int> GetTotalUserCountAsync();
         Task<UserDto?> GetByEmail(string email);
         Task<UserDto?> GetById(string Id);
-        Task<UserProfileDto?> GetProfileById(string Id);
+        Task<UserProfileDto?> GetProfileById(string Id, string currentUserId, bool isAdmin);
         Task<bool> ChangeStatus(string id, UserStatus status);
         Task<bool> ChangeRole(string id, Roles role);
-        Task<UserDto> EditUserAsync(string id, EditUserDto dto);
+        Task<UserDto> EditUserAsync(string id, EditUserDto dto, string currentUserId, bool isAdmin);
         Task DeleteAsync(string id);
     }
 }

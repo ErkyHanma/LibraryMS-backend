@@ -53,13 +53,21 @@ namespace LibraryMS.WebApi.Controllers.v1
 
         // GET
         [HttpGet("{id}/profile")]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}, {nameof(Roles.Demo)} ")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}, {nameof(Roles.Demo)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(UserProfileDto))]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetUserProfileById(string id)
         {
-            var user = await _userService.GetProfileById(id);
+            var currentUserId = CurrentUserId;
+
+            if (string.IsNullOrEmpty(currentUserId))
+                return Unauthorized();
+
+            var isAdmin = User.IsInRole(nameof(Roles.Admin));
+            var user = await _userService.GetProfileById(id, currentUserId, isAdmin);
 
             if (user == null)
                 return NotFound();
@@ -72,11 +80,19 @@ namespace LibraryMS.WebApi.Controllers.v1
         [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}")]
         [Consumes("multipart/form-data")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(UserDto))]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> EditUser(string id, [FromForm] EditUserDto dto)
         {
-            var user = await _userService.EditUserAsync(id, dto);
+            var currentUserId = CurrentUserId;
+
+            if (string.IsNullOrEmpty(currentUserId))
+                return Unauthorized();
+
+            var isAdmin = User.IsInRole(nameof(Roles.Admin));
+            var user = await _userService.EditUserAsync(id, dto, currentUserId, isAdmin);
 
             if (user == null)
                 return BadRequest("Failed to edit user.");
