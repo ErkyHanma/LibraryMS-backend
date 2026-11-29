@@ -111,6 +111,9 @@ namespace LibraryMS.Core.Application.Services
                 {
                     BorrowRecordId = borrowRecord.BorrowRecordId,
                     ReceiptId = borrowRecord.ReceiptId,
+                    BorrowingRequestId = borrowRecord.BorrowingRequestId,
+                    ProcessedByUserId = borrowRecord.ProcessedByUserId,
+                    ReturnedByUserId = borrowRecord.ReturnedByUserId,
                     BorrowDate = borrowRecord.BorrowDate,
                     DueDate = borrowRecord.DueDate,
                     ReturnDate = borrowRecord.ReturnDate,
@@ -204,6 +207,9 @@ namespace LibraryMS.Core.Application.Services
                 {
                     BorrowRecordId = borrowRecord.BorrowRecordId,
                     ReceiptId = borrowRecord.ReceiptId,
+                    BorrowingRequestId = borrowRecord.BorrowingRequestId,
+                    ProcessedByUserId = borrowRecord.ProcessedByUserId,
+                    ReturnedByUserId = borrowRecord.ReturnedByUserId,
                     BorrowDate = borrowRecord.BorrowDate,
                     DueDate = borrowRecord.DueDate,
                     ReturnDate = borrowRecord.ReturnDate,
@@ -246,6 +252,9 @@ namespace LibraryMS.Core.Application.Services
             {
                 BorrowRecordId = borrowRecord.BorrowRecordId,
                 ReceiptId = borrowRecord.ReceiptId,
+                BorrowingRequestId = borrowRecord.BorrowingRequestId,
+                ProcessedByUserId = borrowRecord.ProcessedByUserId,
+                ReturnedByUserId = borrowRecord.ReturnedByUserId,
                 BorrowDate = borrowRecord.BorrowDate,
                 DueDate = borrowRecord.DueDate,
                 ReturnDate = borrowRecord.ReturnDate,
@@ -337,6 +346,9 @@ namespace LibraryMS.Core.Application.Services
             {
                 BorrowRecordId = returnEntity.BorrowRecordId,
                 ReceiptId = borrowRecord.ReceiptId,
+                BorrowingRequestId = returnEntity.BorrowingRequestId,
+                ProcessedByUserId = returnEntity.ProcessedByUserId,
+                ReturnedByUserId = returnEntity.ReturnedByUserId,
                 BorrowDate = returnEntity.BorrowDate,
                 DueDate = returnEntity.DueDate,
                 ReturnDate = returnEntity.ReturnDate,
@@ -347,9 +359,9 @@ namespace LibraryMS.Core.Application.Services
             };
         }
 
-        public async Task<bool> ReturnBorrowedRecordAsync(int borrowRecordId)
+        public async Task<bool> ReturnBorrowedRecordAsync(int borrowRecordId, string? returnedByUserId = null)
         {
-            return await _borrowRecordRepository.ReturnBorrowedRecordAsync(borrowRecordId);
+            return await _borrowRecordRepository.ReturnBorrowedRecordAsync(borrowRecordId, returnedByUserId);
         }
 
 

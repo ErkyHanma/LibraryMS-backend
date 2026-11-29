@@ -21,16 +21,35 @@ namespace LibraryMS.Infrastructure.Persistence.Contexts.EntityConfiguration
             builder.Property(br => br.ReceiptId)
                 .IsRequired();
 
+            builder.Property(br => br.ProcessedByUserId)
+                .HasMaxLength(450)
+                .IsRequired(false);
+
+            builder.Property(br => br.ReturnedByUserId)
+                .HasMaxLength(450)
+                .IsRequired(false);
+
             builder.HasQueryFilter(br => br.DeletedAt == null);
 
             #endregion
 
-            #region Relationshipsz
+            #region Relationships
+            builder.HasOne(br => br.BorrowingRequest)
+                .WithOne(r => r.BorrowRecord)
+                .HasForeignKey<BorrowRecord>(br => br.BorrowingRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
             #endregion
 
             #region Indexes
             builder.HasIndex(br => br.ReceiptId)
                 .IsUnique();
+
+            builder.HasIndex(br => br.BorrowingRequestId)
+                .IsUnique()
+                .HasFilter("\"BorrowingRequestId\" IS NOT NULL");
+
+            builder.HasIndex(br => new { br.UserId, br.ReturnDate });
+            builder.HasIndex(br => new { br.BookId, br.ReturnDate });
             #endregion
         }
     }

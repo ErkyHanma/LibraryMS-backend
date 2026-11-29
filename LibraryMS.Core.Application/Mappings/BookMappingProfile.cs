@@ -23,9 +23,11 @@ namespace LibraryMS.Core.Application.Mappings
                 .ForMember(dest => dest.PublishDate,
                             opt => opt.MapFrom(src => DateTime.SpecifyKind(src.PublishDate, DateTimeKind.Utc)))
                 .ForMember(dest => dest.BookId, opt => opt.Ignore())
+                .ForMember(dest => dest.AvailableCopies, opt => opt.Ignore())
                 .ForMember(dest => dest.BookCategories, opt => opt.Ignore())
                 .ForMember(dest => dest.BookCategories, opt => opt.Ignore())
                 .ForMember(dest => dest.BorrowRecords, opt => opt.Ignore())
+                .ForMember(dest => dest.BorrowingRequests, opt => opt.Ignore())
                 .ForMember(dest => dest.UpdatedAt, opt => opt.Ignore());
 
             CreateMap<Book, EditBookDto>()
@@ -35,8 +37,10 @@ namespace LibraryMS.Core.Application.Mappings
                             opt => opt.MapFrom(src => DateTime.SpecifyKind(src.PublishDate, DateTimeKind.Utc)))
                 .ForMember(dest => dest.BookId, opt => opt.Ignore())
                 .ForMember(dest => dest.CreatedAt, opt => opt.Ignore())
+                .ForMember(dest => dest.AvailableCopies, opt => opt.Ignore())
                 .ForMember(dest => dest.BookCategories, opt => opt.Ignore())
-                .ForMember(dest => dest.BorrowRecords, opt => opt.Ignore());
+                .ForMember(dest => dest.BorrowRecords, opt => opt.Ignore())
+                .ForMember(dest => dest.BorrowingRequests, opt => opt.Ignore());
         }
     }
 }

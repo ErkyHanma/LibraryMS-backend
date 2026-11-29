@@ -22,6 +22,9 @@
                 .ReverseMap()
                 .ForMember(dest => dest.BorrowRecordId, opt => opt.Ignore())
                 .ForMember(dest => dest.Book, opt => opt.Ignore())
+                .ForMember(dest => dest.BorrowingRequest, opt => opt.Ignore())
+                .ForMember(dest => dest.BorrowingRequestId, opt => opt.Ignore())
+                .ForMember(dest => dest.ReturnedByUserId, opt => opt.Ignore())
                 .ForMember(dest => dest.DueDate, opt => opt.Ignore()) // Set from LoanPolicy in BorrowRecordService
                 .ForMember(dest => dest.CreatedAt, opt => opt.Ignore())
                 .ForMember(dest => dest.UpdatedAt, opt => opt.Ignore())

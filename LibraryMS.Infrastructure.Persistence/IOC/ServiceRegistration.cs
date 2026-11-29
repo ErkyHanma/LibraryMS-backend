@@ -46,6 +46,7 @@ namespace LibraryMS.Infrastructure.Persistence.IOC
             #region Repositories
             services.AddScoped<IBookRepository, BookRepository>();
             services.AddScoped<IBorrowRecordRepository, BorrowRecordRepository>();
+            services.AddScoped<IBorrowingRequestRepository, BorrowingRequestRepository>();
             services.AddScoped<IAccountRequestRepository, AccountRequestRepository>();
             services.AddScoped<ICategoryRepository, CategoryRepository>();
             #endregion

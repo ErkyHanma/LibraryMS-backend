@@ -11,7 +11,16 @@ namespace LibraryMS.Infrastructure.Persistence.Contexts.EntityConfiguration
 
             #region Basic configuration
             builder.HasKey(b => b.BookId);
-            builder.ToTable("Books");
+            builder.ToTable("Books", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_Books_AvailableCopies_NonNegative",
+                    "\"AvailableCopies\" >= 0");
+
+                table.HasCheckConstraint(
+                    "CK_Books_AvailableCopies_WithinTotal",
+                    "\"AvailableCopies\" <= \"TotalCopies\"");
+            });
             #endregion
 
             #region Property configurations

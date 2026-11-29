@@ -13,6 +13,8 @@ namespace LibraryMS.Infrastructure.Persistence.Contexts
         public DbSet<Category> Categories { get; set; }
         public DbSet<BorrowRecord> BorrowRecords { get; set; }
         public DbSet<AccountRequest> AccountRequests { get; set; }
+        public DbSet<BorrowingRequest> BorrowingRequests { get; set; }
+        public DbSet<PickupPass> PickupPasses { get; set; }
 
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -21,6 +23,15 @@ namespace LibraryMS.Infrastructure.Persistence.Contexts
 
             modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
 
+            if (Database.IsNpgsql())
+            {
+                modelBuilder.Entity<BorrowingRequest>()
+                    .Property<uint>("xmin")
+                    .HasColumnName("xmin")
+                    .HasColumnType("xid")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .IsConcurrencyToken();
+            }
         }
     }
 }

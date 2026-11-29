@@ -10,6 +10,6 @@ namespace LibraryMS.Core.Application.Interfaces
         Task<BorrowRecordDto?> GetById(int borrowRecordId);
         Task<BorrowRecordVerificationDto?> GetByReceiptIdAsync(string receiptId);
         Task<BorrowRecordDto?> AddBorrowRecordAsync(AddBorrowRecordDto dto);
-        Task<bool> ReturnBorrowedRecordAsync(int borrowRecordId);
+        Task<bool> ReturnBorrowedRecordAsync(int borrowRecordId, string? returnedByUserId = null);
     }
 }
