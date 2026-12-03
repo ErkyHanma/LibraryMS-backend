@@ -147,7 +147,7 @@ namespace LibraryMS.Core.Application.Services
             return dto;
         }
 
-        public async Task<bool> ChangeRequestStatusAsync(int accountRequestId, AccountRequestStatus status, string userId, string? rejectionReason)
+        public async Task<bool> ChangeRequestStatusAsync(int accountRequestId, AccountRequestStatus status, string reviewerId, string? rejectionReason)
         {
             // Validate if account request exists
             var accountRequest = await _accountRequestRepository.GetByIdAsync(accountRequestId);
@@ -159,7 +159,7 @@ namespace LibraryMS.Core.Application.Services
             if (user == null)
                 throw ApiException.NotFound($"User associated with this request not found.");
 
-            var updatedRequest = await _accountRequestRepository.ChangeStatus(accountRequestId, status, userId, rejectionReason);
+            var updatedRequest = await _accountRequestRepository.ChangeStatus(accountRequestId, status, reviewerId, rejectionReason);
             if (updatedRequest == null)
                 return false;
 

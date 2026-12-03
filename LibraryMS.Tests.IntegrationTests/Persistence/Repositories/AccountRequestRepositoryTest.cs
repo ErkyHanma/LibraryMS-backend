@@ -261,12 +261,14 @@ namespace LibraryMS.Tests.IntegrationTests.Persistence.Repositories
             var result = await repository.ChangeStatus(
                 request.AccountRequestId,
                 AccountRequestStatus.Approved,
-                null, null);
+                "admin-1",
+                null);
 
             // Assert
             result.Should().NotBeNull();
             result!.Status.Should().Be(AccountRequestStatus.Approved);
             result.ReviewedAt.Should().NotBeNull();
+            result.ReviewedBy.Should().Be("admin-1");
             result.RejectionReason.Should().BeNull();
         }
 
@@ -286,13 +288,14 @@ namespace LibraryMS.Tests.IntegrationTests.Persistence.Repositories
             var result = await repository.ChangeStatus(
                 request.AccountRequestId,
                 AccountRequestStatus.Rejected,
-                null,
+                "admin-1",
                 rejectionReason);
 
             // Assert
             result.Should().NotBeNull();
             result!.Status.Should().Be(AccountRequestStatus.Rejected);
             result.ReviewedAt.Should().NotBeNull();
+            result.ReviewedBy.Should().Be("admin-1");
             result.RejectionReason.Should().Be(rejectionReason);
         }
 
@@ -305,7 +308,7 @@ namespace LibraryMS.Tests.IntegrationTests.Persistence.Repositories
 
             // Act
             Func<Task> act = async () =>
-                await repository.ChangeStatus(999, AccountRequestStatus.Approved, null, null);
+                await repository.ChangeStatus(999, AccountRequestStatus.Approved, "admin-1", null);
 
             // Assert
             await act.Should().ThrowAsync<ApiException>()
@@ -328,7 +331,7 @@ namespace LibraryMS.Tests.IntegrationTests.Persistence.Repositories
                 await repository.ChangeStatus(
                     request.AccountRequestId,
                     AccountRequestStatus.Rejected,
-                    null,
+                    "admin-1",
                     "Too late");
 
             // Assert
@@ -352,7 +355,7 @@ namespace LibraryMS.Tests.IntegrationTests.Persistence.Repositories
                 await repository.ChangeStatus(
                     request.AccountRequestId,
                     AccountRequestStatus.Pending,
-                    null,
+                    "admin-1",
                     null);
 
             // Assert
@@ -376,7 +379,7 @@ namespace LibraryMS.Tests.IntegrationTests.Persistence.Repositories
                 await repository.ChangeStatus(
                     request.AccountRequestId,
                     (AccountRequestStatus)999,
-                    null,
+                    "admin-1",
                     null);
 
             // Assert

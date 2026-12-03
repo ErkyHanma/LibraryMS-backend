@@ -205,7 +205,7 @@ namespace LibraryMS.Tests.UnitTests.Services
             var result = await service.ChangeRequestStatusAsync(
                 request.AccountRequestId,
                 AccountRequestStatus.Approved,
-                null,
+                "admin-1",
                 null);
 
             // Assert
@@ -218,6 +218,40 @@ namespace LibraryMS.Tests.UnitTests.Services
             _userServiceMock.Verify(
                 x => x.ChangeStatus(request.UserId, UserStatus.Approved),
                 Times.Once);
+        }
+
+
+        [Fact]
+        public async Task ChangeRequestStatusAsync_Should_Store_The_Supplied_Reviewer()
+        {
+            // Arrange
+            var service = CreateService();
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            var request = CreateAccountRequest(1);
+            context.AccountRequests.Add(request);
+            await context.SaveChangesAsync();
+
+            _userServiceMock.Setup(x => x.GetById(request.UserId))
+                .ReturnsAsync(CreateUserDto(request.UserId));
+
+            _emailService.Setup(x =>
+                x.SendAsync(It.IsAny<EmailRequestDto>()))
+                .Returns(Task.CompletedTask);
+
+            // Act
+            await service.ChangeRequestStatusAsync(
+                request.AccountRequestId,
+                AccountRequestStatus.Approved,
+                "admin-1",
+                null);
+
+            // Assert
+            var stored = await new LibraryMSContext(_dbContextOptions)
+                .AccountRequests
+                .SingleAsync(ar => ar.AccountRequestId == request.AccountRequestId);
+
+            stored.ReviewedBy.Should().Be("admin-1");
         }
 
 
@@ -243,7 +277,7 @@ namespace LibraryMS.Tests.UnitTests.Services
             var result = await service.ChangeRequestStatusAsync(
                 request.AccountRequestId,
                 AccountRequestStatus.Rejected,
-                null,
+                "admin-1",
                 "Invalid data");
 
             // Assert
@@ -259,7 +293,7 @@ namespace LibraryMS.Tests.UnitTests.Services
 
             // Act
             Func<Task> act = () =>
-                service.ChangeRequestStatusAsync(999, AccountRequestStatus.Approved, null, null);
+                service.ChangeRequestStatusAsync(999, AccountRequestStatus.Approved, "admin-1", null);
 
             // Assert
             await act.Should().ThrowAsync<ApiException>()

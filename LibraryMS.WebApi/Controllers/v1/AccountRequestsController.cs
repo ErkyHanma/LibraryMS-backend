@@ -57,6 +57,7 @@ namespace LibraryMS.WebApi.Controllers.v1
         // PATCH
         [HttpPatch("{id}/change-status")]
         [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> ChangeAccountRequestStatus(int id, [FromBody] ChangeAccountRequestStatusDto dto)
@@ -66,7 +67,12 @@ namespace LibraryMS.WebApi.Controllers.v1
                 return BadRequest(new { message = $"Invalid request status '{dto.Status}'" });
             }
 
-            var accountRequest = await _accountRequestService.ChangeRequestStatusAsync(id, statusEnum, dto.UserId, dto.RejectionReason);
+            var reviewerId = CurrentUserId;
+
+            if (string.IsNullOrEmpty(reviewerId))
+                return Unauthorized();
+
+            var accountRequest = await _accountRequestService.ChangeRequestStatusAsync(id, statusEnum, reviewerId, dto.RejectionReason);
 
             if (!accountRequest)
                 return BadRequest($"Error changing account request status");
