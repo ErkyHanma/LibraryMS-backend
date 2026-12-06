@@ -4,7 +4,6 @@ using LibraryMS.Core.Application.Dtos.Book;
 using LibraryMS.Core.Application.Dtos.BorrowRecord;
 using LibraryMS.Core.Application.Exceptions;
 using LibraryMS.Core.Application.Interfaces;
-using LibraryMS.Core.Domain.Common.Enum;
 using LibraryMS.Core.Domain.Entities;
 using LibraryMS.Core.Domain.Interfaces.Repositories;
 using LibraryMS.Core.Domain.Settings;
@@ -18,6 +17,7 @@ namespace LibraryMS.Core.Application.Services
         private readonly IBorrowRecordRepository _borrowRecordRepository;
         private readonly IUserService _userService;
         private readonly IValidationService _validationService;
+        private readonly ICheckoutEligibilityService _checkoutEligibility;
         private readonly IMapper _mapper;
         private readonly LoanPolicy _loanPolicy;
 
@@ -25,12 +25,14 @@ namespace LibraryMS.Core.Application.Services
             IBorrowRecordRepository borrowRecordRepository,
             IUserService userService,
             IValidationService validationService,
+            ICheckoutEligibilityService checkoutEligibility,
             IMapper mapper,
             IOptions<LoanPolicy> loanPolicy)
         {
             _borrowRecordRepository = borrowRecordRepository;
             _userService = userService;
             _validationService = validationService;
+            _checkoutEligibility = checkoutEligibility;
             _mapper = mapper;
             _loanPolicy = loanPolicy.Value;
         }
@@ -313,31 +315,14 @@ namespace LibraryMS.Core.Application.Services
 
         public async Task<BorrowRecordDto?> AddBorrowRecordAsync(AddBorrowRecordDto dto)
         {
-
-            // Validate DTO
             await _validationService.ValidateAsync(dto);
 
-            // check if user exists
-            var userDto = await _userService.GetById(dto.UserId);
-            if (userDto == null)
-                throw ApiException.NotFound("User not found");
-
-            if (userDto.Status == UserStatus.Pending)
-                throw ApiException.Forbidden("Your account hasn't been aproved yet. You cannot perform this action");
-
-            // check if the user can borrow another book
-            var userBorrowedRecordCount = await _borrowRecordRepository
-                .GetAllQuery().Where(br => br.UserId == dto.UserId && br.ReturnDate == null).CountAsync();
-
-            if (userBorrowedRecordCount >= _loanPolicy.MaxActiveBorrows)
-                throw ApiException.BadRequest("User has reached the maximum borrow limit");
-
-            // check if the user has already borrowed the book and not returned it yet
-            var borrowedRecord = await _borrowRecordRepository
-                .GetAllQuery().FirstOrDefaultAsync(br => br.BookId == dto.BookId && br.UserId == dto.UserId && br.ReturnDate == null);
-
-            if (borrowedRecord != null)
-                throw ApiException.BadRequest("User has already borrow this record");
+            var userDto = await _checkoutEligibility.EnsureMemberCanBorrowAsync(dto.UserId);
+            await _checkoutEligibility.EnsureNoActiveLoanAsync(dto.UserId, dto.BookId);
+            await _checkoutEligibility.EnsureNoOpenRequestAsync(
+                dto.UserId,
+                dto.BookId,
+                "This member already has a pending or approved request for this title. Use the reservation checkout instead.");
 
             BorrowRecord borrowRecord = _mapper.Map<BorrowRecord>(dto);
             borrowRecord.ReceiptId = $"BR-{borrowRecord.BorrowDate:yyyyMMdd}-{Guid.NewGuid():N}";

@@ -69,6 +69,12 @@ namespace LibraryMS.Infrastructure.Persistence.Repositories
             }
             catch (DbUpdateException ex) when (IsConstraintViolation(ex))
             {
+                if (ex.InnerException is PostgresException pg &&
+                    pg.ConstraintName == "IX_BorrowRecords_UserId_BookId_Active")
+                {
+                    throw ApiException.Conflict("This member already has this title on loan.");
+                }
+
                 throw ApiException.Conflict("The borrow record conflicts with an existing record.");
             }
             catch (Exception ex)

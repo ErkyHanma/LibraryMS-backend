@@ -50,6 +50,10 @@ namespace LibraryMS.Infrastructure.Persistence.Contexts.EntityConfiguration
 
             builder.HasIndex(br => new { br.UserId, br.ReturnDate });
             builder.HasIndex(br => new { br.BookId, br.ReturnDate });
+            builder.HasIndex(br => new { br.UserId, br.BookId })
+                .IsUnique()
+                .HasFilter("\"ReturnDate\" IS NULL AND \"DeletedAt\" IS NULL")
+                .HasDatabaseName("IX_BorrowRecords_UserId_BookId_Active");
             #endregion
         }
     }

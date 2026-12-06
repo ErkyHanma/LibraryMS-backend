@@ -21,6 +21,7 @@ namespace LibraryMS.Core.Application.IOC
             services.AddScoped<ICategoryService, CategoryService>();
             services.AddScoped<IBorrowRecordService, BorrowRecordService>();
             services.AddScoped<IBorrowingRequestService, BorrowingRequestService>();
+            services.AddScoped<ICheckoutEligibilityService, CheckoutEligibilityService>();
             services.AddScoped<IAccountRequestService, AccountRequestService>();
             services.AddScoped<IDashboardService, DashboardService>();
             services.AddScoped<IValidationService, ValidationService>();

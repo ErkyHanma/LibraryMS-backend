@@ -45,19 +45,30 @@ namespace LibraryMS.Tests.UnitTests.Services
 
         public BorrowRecordService CreateService(LoanPolicy? loanPolicy = null)
         {
+            var policy = loanPolicy ?? new LoanPolicy();
             var context = new LibraryMSContext(_dbContextOptions);
             var borrowRecordRepo = new BorrowRecordRepository(context);
+            var borrowingRequestRepo = new BorrowingRequestRepository(context, new BookRepository(context));
+            var checkoutEligibility = new CheckoutEligibilityService(
+                _userServiceMock.Object,
+                borrowRecordRepo,
+                borrowingRequestRepo,
+                Options.Create(policy));
 
             return new BorrowRecordService(
                 borrowRecordRepo,
                 _userServiceMock.Object,
                 _validationServiceMock.Object,
+                checkoutEligibility,
                 _mapper,
-                Options.Create(loanPolicy ?? new LoanPolicy())
+                Options.Create(policy)
             );
         }
 
-        private static UserDto CreateUserDto(string id = "user-1", string universityId = "")
+        private static UserDto CreateUserDto(
+            string id = "user-1",
+            string universityId = "",
+            UserStatus status = UserStatus.Approved)
         {
             return new UserDto
             {
@@ -68,7 +79,7 @@ namespace LibraryMS.Tests.UnitTests.Services
                 ProfileImageUrl = "",
                 Role = Roles.User,
                 UniversityId = universityId,
-                Status = UserStatus.Approved,
+                Status = status,
             };
         }
 
@@ -108,6 +119,25 @@ namespace LibraryMS.Tests.UnitTests.Services
                 DueDate = dueDate ?? DateTime.UtcNow.AddDays(7),
                 ReturnDate = returnDate,
                 CreatedAt = DateTime.UtcNow,
+            };
+        }
+
+        private static BorrowingRequest CreateBorrowingRequest(
+            int id = 1,
+            string userId = "user-1",
+            int bookId = 2,
+            BorrowingRequestStatus status = BorrowingRequestStatus.Pending,
+            DateTime? pickupExpiresAt = null)
+        {
+            return new BorrowingRequest
+            {
+                BorrowingRequestId = id,
+                UserId = userId,
+                BookId = bookId,
+                Status = status,
+                RequestedAt = DateTime.UtcNow.AddDays(-1),
+                PickupExpiresAt = pickupExpiresAt,
+                CreatedAt = DateTime.UtcNow.AddDays(-1),
             };
         }
 
@@ -457,6 +487,297 @@ namespace LibraryMS.Tests.UnitTests.Services
             await Assert.ThrowsAsync<ApiException>(() =>
                 service.AddBorrowRecordAsync(dto)
             );
+        }
+
+        [Fact]
+        public async Task AddBorrowRecordAsync_Should_Reject_Pending_User()
+        {
+            var service = CreateService();
+
+            _validationServiceMock
+                .Setup(v => v.ValidateAsync(It.IsAny<AddBorrowRecordDto>()))
+                .Returns(Task.CompletedTask);
+
+            _userServiceMock
+                .Setup(u => u.GetById("user-1"))
+                .ReturnsAsync(CreateUserDto("user-1", status: UserStatus.Pending));
+
+            var dto = new AddBorrowRecordDto
+            {
+                UserId = "user-1",
+                BookId = 1,
+                BorrowDate = DateTime.UtcNow
+            };
+
+            var exception = await Assert.ThrowsAsync<ApiException>(() =>
+                service.AddBorrowRecordAsync(dto));
+
+            exception.StatusCode.Should().Be((int)HttpStatusCode.Forbidden);
+        }
+
+        [Fact]
+        public async Task AddBorrowRecordAsync_Should_Reject_Blocked_User()
+        {
+            var service = CreateService();
+
+            _validationServiceMock
+                .Setup(v => v.ValidateAsync(It.IsAny<AddBorrowRecordDto>()))
+                .Returns(Task.CompletedTask);
+
+            _userServiceMock
+                .Setup(u => u.GetById("user-1"))
+                .ReturnsAsync(CreateUserDto("user-1", status: UserStatus.Blocked));
+
+            var dto = new AddBorrowRecordDto
+            {
+                UserId = "user-1",
+                BookId = 1,
+                BorrowDate = DateTime.UtcNow
+            };
+
+            var exception = await Assert.ThrowsAsync<ApiException>(() =>
+                service.AddBorrowRecordAsync(dto));
+
+            exception.StatusCode.Should().Be((int)HttpStatusCode.Forbidden);
+        }
+
+        [Fact]
+        public async Task AddBorrowRecordAsync_Should_Count_Open_Requests_Toward_Limit()
+        {
+            var service = CreateService(new LoanPolicy { MaxActiveBorrows = 1 });
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            context.Books.Add(CreateBook(1));
+            context.BorrowingRequests.Add(CreateBorrowingRequest(1, bookId: 2));
+            await context.SaveChangesAsync();
+
+            _validationServiceMock
+                .Setup(v => v.ValidateAsync(It.IsAny<AddBorrowRecordDto>()))
+                .Returns(Task.CompletedTask);
+
+            _userServiceMock
+                .Setup(u => u.GetById("user-1"))
+                .ReturnsAsync(CreateUserDto("user-1"));
+
+            var dto = new AddBorrowRecordDto
+            {
+                UserId = "user-1",
+                BookId = 1,
+                BorrowDate = DateTime.UtcNow
+            };
+
+            var exception = await Assert.ThrowsAsync<ApiException>(() =>
+                service.AddBorrowRecordAsync(dto));
+
+            exception.StatusCode.Should().Be((int)HttpStatusCode.BadRequest);
+        }
+
+        [Fact]
+        public async Task AddBorrowRecordAsync_Should_Reject_Duplicate_Active_Loan()
+        {
+            var service = CreateService(new LoanPolicy { MaxActiveBorrows = 5 });
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            context.Books.Add(CreateBook(1));
+            context.BorrowRecords.Add(CreateBorrowRecord(1, userId: "user-1", bookId: 1));
+            await context.SaveChangesAsync();
+
+            _validationServiceMock
+                .Setup(v => v.ValidateAsync(It.IsAny<AddBorrowRecordDto>()))
+                .Returns(Task.CompletedTask);
+
+            _userServiceMock
+                .Setup(u => u.GetById("user-1"))
+                .ReturnsAsync(CreateUserDto("user-1"));
+
+            var dto = new AddBorrowRecordDto
+            {
+                UserId = "user-1",
+                BookId = 1,
+                BorrowDate = DateTime.UtcNow
+            };
+
+            var exception = await Assert.ThrowsAsync<ApiException>(() =>
+                service.AddBorrowRecordAsync(dto));
+
+            exception.StatusCode.Should().Be((int)HttpStatusCode.Conflict);
+        }
+
+        [Fact]
+        public async Task AddBorrowRecordAsync_Should_Reject_Open_Request_For_Same_Title()
+        {
+            var service = CreateService(new LoanPolicy { MaxActiveBorrows = 5 });
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            context.Books.Add(CreateBook(1));
+            context.BorrowingRequests.Add(CreateBorrowingRequest(1, bookId: 1));
+            await context.SaveChangesAsync();
+
+            _validationServiceMock
+                .Setup(v => v.ValidateAsync(It.IsAny<AddBorrowRecordDto>()))
+                .Returns(Task.CompletedTask);
+
+            _userServiceMock
+                .Setup(u => u.GetById("user-1"))
+                .ReturnsAsync(CreateUserDto("user-1"));
+
+            var dto = new AddBorrowRecordDto
+            {
+                UserId = "user-1",
+                BookId = 1,
+                BorrowDate = DateTime.UtcNow
+            };
+
+            var exception = await Assert.ThrowsAsync<ApiException>(() =>
+                service.AddBorrowRecordAsync(dto));
+
+            exception.StatusCode.Should().Be((int)HttpStatusCode.Conflict);
+        }
+
+        [Fact]
+        public async Task AddBorrowRecordAsync_Should_Decrement_Availability_Once()
+        {
+            var service = CreateService();
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            context.Books.Add(CreateBook(1));
+            await context.SaveChangesAsync();
+
+            _validationServiceMock
+                .Setup(v => v.ValidateAsync(It.IsAny<AddBorrowRecordDto>()))
+                .Returns(Task.CompletedTask);
+
+            _userServiceMock
+                .Setup(u => u.GetById("user-1"))
+                .ReturnsAsync(CreateUserDto("user-1"));
+
+            var dto = new AddBorrowRecordDto
+            {
+                UserId = "user-1",
+                BookId = 1,
+                BorrowDate = DateTime.UtcNow
+            };
+
+            var result = await service.AddBorrowRecordAsync(dto);
+
+            result.Should().NotBeNull();
+
+            var storedBook = await new LibraryMSContext(_dbContextOptions).Books.FindAsync(1);
+            storedBook!.AvailableCopies.Should().Be(9);
+        }
+
+        [Fact]
+        public async Task AddBorrowRecordAsync_Should_Not_Create_A_Reservation()
+        {
+            var service = CreateService();
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            context.Books.Add(CreateBook(1));
+            await context.SaveChangesAsync();
+
+            _validationServiceMock
+                .Setup(v => v.ValidateAsync(It.IsAny<AddBorrowRecordDto>()))
+                .Returns(Task.CompletedTask);
+
+            _userServiceMock
+                .Setup(u => u.GetById("user-1"))
+                .ReturnsAsync(CreateUserDto("user-1"));
+
+            var dto = new AddBorrowRecordDto
+            {
+                UserId = "user-1",
+                BookId = 1,
+                BorrowDate = DateTime.UtcNow
+            };
+
+            var result = await service.AddBorrowRecordAsync(dto);
+
+            result.Should().NotBeNull();
+            result!.BorrowingRequestId.Should().BeNull();
+
+            var requestCount = await new LibraryMSContext(_dbContextOptions)
+                .BorrowingRequests.CountAsync();
+            requestCount.Should().Be(0);
+        }
+
+        [Fact]
+        public async Task AddBorrowRecordAsync_Should_Record_Processing_Staff()
+        {
+            var service = CreateService();
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            context.Books.Add(CreateBook(1));
+            await context.SaveChangesAsync();
+
+            _validationServiceMock
+                .Setup(v => v.ValidateAsync(It.IsAny<AddBorrowRecordDto>()))
+                .Returns(Task.CompletedTask);
+
+            _userServiceMock
+                .Setup(u => u.GetById("user-1"))
+                .ReturnsAsync(CreateUserDto("user-1"));
+
+            var dto = new AddBorrowRecordDto
+            {
+                UserId = "user-1",
+                BookId = 1,
+                ProcessedByUserId = "admin-1",
+                BorrowDate = DateTime.UtcNow
+            };
+
+            var result = await service.AddBorrowRecordAsync(dto);
+
+            result.Should().NotBeNull();
+            result!.ProcessedByUserId.Should().Be("admin-1");
+
+            var storedRecord = await new LibraryMSContext(_dbContextOptions)
+                .BorrowRecords.FindAsync(result.BorrowRecordId);
+            storedRecord!.ProcessedByUserId.Should().Be("admin-1");
+        }
+
+        [Fact]
+        public async Task AddBorrowRecordAsync_Should_Expire_Due_Request_Before_Counting()
+        {
+            var service = CreateService(new LoanPolicy { MaxActiveBorrows = 1 });
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            var availableBook = CreateBook(1);
+            var reservedBook = CreateBook(2);
+            reservedBook.AvailableCopies = 0;
+
+            context.Books.AddRange(availableBook, reservedBook);
+            context.BorrowingRequests.Add(CreateBorrowingRequest(
+                1,
+                bookId: 2,
+                status: BorrowingRequestStatus.Approved,
+                pickupExpiresAt: DateTime.UtcNow.AddDays(-1)));
+            await context.SaveChangesAsync();
+
+            _validationServiceMock
+                .Setup(v => v.ValidateAsync(It.IsAny<AddBorrowRecordDto>()))
+                .Returns(Task.CompletedTask);
+
+            _userServiceMock
+                .Setup(u => u.GetById("user-1"))
+                .ReturnsAsync(CreateUserDto("user-1"));
+
+            var dto = new AddBorrowRecordDto
+            {
+                UserId = "user-1",
+                BookId = 1,
+                BorrowDate = DateTime.UtcNow
+            };
+
+            var result = await service.AddBorrowRecordAsync(dto);
+
+            result.Should().NotBeNull();
+
+            var verifyContext = new LibraryMSContext(_dbContextOptions);
+            var expiredRequest = await verifyContext.BorrowingRequests.FindAsync(1);
+            expiredRequest!.Status.Should().Be(BorrowingRequestStatus.Expired);
+
+            var releasedBook = await verifyContext.Books.FindAsync(2);
+            releasedBook!.AvailableCopies.Should().Be(1);
         }
 
         [Fact]

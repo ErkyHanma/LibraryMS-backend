@@ -213,6 +213,11 @@ namespace LibraryMS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("BookId", "ReturnDate");
 
+                    b.HasIndex("UserId", "BookId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_BorrowRecords_UserId_BookId_Active")
+                        .HasFilter("\"ReturnDate\" IS NULL AND \"DeletedAt\" IS NULL");
+
                     b.HasIndex("UserId", "ReturnDate");
 
                     b.ToTable("BorrowRecords", (string)null);

@@ -18,29 +18,29 @@ namespace LibraryMS.Core.Application.Services
     public class BorrowingRequestService : IBorrowingRequestService
     {
         private readonly IBorrowingRequestRepository _borrowingRequestRepository;
-        private readonly IBorrowRecordRepository _borrowRecordRepository;
         private readonly IBookRepository _bookRepository;
         private readonly IUserService _userService;
         private readonly IValidationService _validationService;
+        private readonly ICheckoutEligibilityService _checkoutEligibility;
         private readonly IPickupPassTokenService _pickupPassTokenService;
         private readonly IMapper _mapper;
         private readonly LoanPolicy _loanPolicy;
 
         public BorrowingRequestService(
             IBorrowingRequestRepository borrowingRequestRepository,
-            IBorrowRecordRepository borrowRecordRepository,
             IBookRepository bookRepository,
             IUserService userService,
             IValidationService validationService,
+            ICheckoutEligibilityService checkoutEligibility,
             IPickupPassTokenService pickupPassTokenService,
             IMapper mapper,
             IOptions<LoanPolicy> loanPolicy)
         {
             _borrowingRequestRepository = borrowingRequestRepository;
-            _borrowRecordRepository = borrowRecordRepository;
             _bookRepository = bookRepository;
             _userService = userService;
             _validationService = validationService;
+            _checkoutEligibility = checkoutEligibility;
             _pickupPassTokenService = pickupPassTokenService;
             _mapper = mapper;
             _loanPolicy = loanPolicy.Value;
@@ -158,45 +158,14 @@ namespace LibraryMS.Core.Application.Services
         public async Task<BorrowingRequestDto> CreateAsync(CreateBorrowingRequestDto dto, string userId)
         {
             await _validationService.ValidateAsync(dto);
-            await ExpireDueAsync();
 
-            var user = await _userService.GetById(userId);
+            await _checkoutEligibility.EnsureMemberCanBorrowAsync(userId);
 
-            if (user == null)
-                throw ApiException.NotFound("User not found");
+            var book = await _bookRepository.GetByIdAsync(dto.BookId)
+                ?? throw ApiException.NotFound($"Book with ID {dto.BookId} not found");
 
-            if (user.Status != UserStatus.Approved)
-                throw ApiException.Forbidden("Your account hasn't been approved yet. You cannot perform this action.");
-
-            var book = await _bookRepository.GetByIdAsync(dto.BookId);
-
-            if (book == null)
-                throw ApiException.NotFound($"Book with ID {dto.BookId} not found");
-
-            var activeLoans = await _borrowRecordRepository
-                .GetAllQuery()
-                .CountAsync(br => br.UserId == userId && br.ReturnDate == null);
-
-            var openRequests = await _borrowingRequestRepository
-                .GetAllQuery()
-                .CountAsync(br =>
-                    br.UserId == userId &&
-                    (br.Status == BorrowingRequestStatus.Pending ||
-                     br.Status == BorrowingRequestStatus.Approved));
-
-            if (activeLoans + openRequests >= _loanPolicy.MaxActiveBorrows)
-                throw ApiException.BadRequest("You have reached the maximum borrow limit.");
-
-            var duplicate = await _borrowingRequestRepository
-                .GetAllQuery()
-                .AnyAsync(br =>
-                    br.UserId == userId &&
-                    br.BookId == dto.BookId &&
-                    (br.Status == BorrowingRequestStatus.Pending ||
-                     br.Status == BorrowingRequestStatus.Approved));
-
-            if (duplicate)
-                throw ApiException.Conflict("You already have a pending or approved request for this book.");
+            await _checkoutEligibility.EnsureNoActiveLoanAsync(userId, dto.BookId);
+            await _checkoutEligibility.EnsureNoOpenRequestAsync(userId, dto.BookId);
 
             var now = DateTime.UtcNow;
 
@@ -358,15 +327,7 @@ namespace LibraryMS.Core.Application.Services
             if (user.Status != UserStatus.Approved)
                 throw ApiException.Forbidden("The user account is not approved and cannot borrow books.");
 
-            var hasActiveLoan = await _borrowRecordRepository
-                .GetAllQuery()
-                .AnyAsync(br =>
-                    br.UserId == request.UserId &&
-                    br.BookId == request.BookId &&
-                    br.ReturnDate == null);
-
-            if (hasActiveLoan)
-                throw ApiException.Conflict("The user already has an active loan for this book.");
+            await _checkoutEligibility.EnsureNoActiveLoanAsync(request.UserId, request.BookId);
 
             var receiptId = $"BR-{now:yyyyMMdd}-{Guid.NewGuid():N}";
             var dueDate = now.AddDays(_loanPolicy.LoanDays);
