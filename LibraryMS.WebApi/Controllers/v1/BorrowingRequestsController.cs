@@ -19,7 +19,7 @@ namespace LibraryMS.WebApi.Controllers.v1
         }
 
         [HttpGet]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BorrowingRequestDto))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetAll(
@@ -29,7 +29,13 @@ namespace LibraryMS.WebApi.Controllers.v1
             [FromQuery] int page,
             [FromQuery] int limit)
         {
-            var result = await _borrowingRequestService.GetAllAsync(search, status, order, page, limit);
+            var result = await _borrowingRequestService.GetAllAsync(
+                search,
+                status,
+                order,
+                page,
+                limit,
+                GetCurrentRole());
             return Ok(result);
         }
 
@@ -55,7 +61,7 @@ namespace LibraryMS.WebApi.Controllers.v1
         }
 
         [HttpGet("{id}")]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}, {nameof(Roles.User)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BorrowingRequestDto))]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -67,8 +73,7 @@ namespace LibraryMS.WebApi.Controllers.v1
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized();
 
-            var isAdmin = User.IsInRole(nameof(Roles.Admin));
-            var result = await _borrowingRequestService.GetByIdAsync(id, userId, isAdmin);
+            var result = await _borrowingRequestService.GetByIdAsync(id, userId, GetCurrentRole());
 
             if (result == null)
                 return NotFound($"Borrowing request with ID {id} not found");
@@ -95,7 +100,7 @@ namespace LibraryMS.WebApi.Controllers.v1
         }
 
         [HttpPatch("{id}/approve")]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BorrowingRequestDto))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -108,12 +113,12 @@ namespace LibraryMS.WebApi.Controllers.v1
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized();
 
-            var result = await _borrowingRequestService.ApproveAsync(id, userId);
+            var result = await _borrowingRequestService.ApproveAsync(id, userId, GetCurrentRole());
             return Ok(result);
         }
 
         [HttpPatch("{id}/reject")]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BorrowingRequestDto))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -126,7 +131,7 @@ namespace LibraryMS.WebApi.Controllers.v1
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized();
 
-            var result = await _borrowingRequestService.RejectAsync(id, userId, dto);
+            var result = await _borrowingRequestService.RejectAsync(id, userId, dto, GetCurrentRole());
             return Ok(result);
         }
 
@@ -150,7 +155,7 @@ namespace LibraryMS.WebApi.Controllers.v1
         }
 
         [HttpGet("{id}/pickup-pass")]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}, {nameof(Roles.User)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PickupPassDto))]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -164,13 +169,12 @@ namespace LibraryMS.WebApi.Controllers.v1
             if (string.IsNullOrEmpty(userId))
                 return Unauthorized();
 
-            var isAdmin = User.IsInRole(nameof(Roles.Admin));
-            var result = await _borrowingRequestService.GetPickupPassAsync(id, userId, isAdmin);
+            var result = await _borrowingRequestService.GetPickupPassAsync(id, userId, GetCurrentRole());
             return Ok(result);
         }
 
         [HttpPost("checkout")]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}")]
         [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(BorrowRecordDto))]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -185,6 +189,16 @@ namespace LibraryMS.WebApi.Controllers.v1
 
             var result = await _borrowingRequestService.CheckoutAsync(dto, userId);
             return StatusCode(StatusCodes.Status201Created, result);
+        }
+        private Roles GetCurrentRole()
+        {
+            if (User.IsInRole(nameof(Roles.Admin)))
+                return Roles.Admin;
+
+            if (User.IsInRole(nameof(Roles.Librarian)))
+                return Roles.Librarian;
+
+            return Roles.User;
         }
     }
 }

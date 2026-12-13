@@ -51,7 +51,8 @@ namespace LibraryMS.Core.Application.Services
             string? status,
             string? order = "desc",
             int page = 1,
-            int limit = 10)
+            int limit = 10,
+            Roles actorRole = Roles.Admin)
         {
             NormalizePagination(ref page, ref limit);
             await ExpireDueAsync();
@@ -59,8 +60,14 @@ namespace LibraryMS.Core.Application.Services
             var query = _borrowingRequestRepository
                 .GetAllQueryWithInclude(["Book.BookCategories.Category", "PickupPasses"]);
 
+            if (actorRole == Roles.Librarian)
+            {
+                var memberIds = await _userService.GetMemberUserIds(null);
+                query = query.Where(request => memberIds.Contains(request.UserId));
+            }
+
             query = ApplyStatusFilter(query, status);
-            query = await ApplySearchFilterAsync(query, search);
+            query = await ApplySearchFilterAsync(query, search, actorRole);
 
             var total = await query.CountAsync();
             var totalPages = (int)Math.Ceiling(total / (double)limit);
@@ -140,7 +147,7 @@ namespace LibraryMS.Core.Application.Services
             };
         }
 
-        public async Task<BorrowingRequestDto?> GetByIdAsync(int id, string currentUserId, bool isAdmin)
+        public async Task<BorrowingRequestDto?> GetByIdAsync(int id, string currentUserId, Roles actorRole)
         {
             await ExpireDueAsync();
 
@@ -149,8 +156,16 @@ namespace LibraryMS.Core.Application.Services
             if (request == null)
                 return null;
 
-            if (!isAdmin && request.UserId != currentUserId)
+            var canViewAllRequests = actorRole == Roles.Admin || actorRole == Roles.Librarian;
+            if (!canViewAllRequests && request.UserId != currentUserId)
                 throw ApiException.Forbidden("You are not allowed to view this borrowing request.");
+
+            if (actorRole == Roles.Librarian)
+            {
+                var memberIds = await _userService.GetMemberUserIds(null);
+                if (!memberIds.Contains(request.UserId))
+                    throw ApiException.NotFound("Borrowing request not found.");
+            }
 
             return await MapToDtoAsync(request, includeToken: false);
         }
@@ -185,13 +200,30 @@ namespace LibraryMS.Core.Application.Services
             return await MapToDtoAsync(request, includeToken: false);
         }
 
-        public async Task<BorrowingRequestDto> ApproveAsync(int id, string adminId)
+        public async Task<BorrowingRequestDto> ApproveAsync(int id, string actorUserId, Roles actorRole)
         {
             var request = await _borrowingRequestRepository.GetByIdWithDetailsAsync(id)
                 ?? throw ApiException.NotFound($"Borrowing request with ID {id} not found.");
 
+            if (actorRole == Roles.Librarian)
+            {
+                var memberIds = await _userService.GetMemberUserIds(null);
+                if (!memberIds.Contains(request.UserId))
+                    throw ApiException.NotFound("Borrowing request not found.");
+            }
+
             if (request.Status != BorrowingRequestStatus.Pending)
                 throw ApiException.Conflict("Only pending requests can be approved.");
+
+            var member = await _userService.GetById(request.UserId);
+            if (member == null)
+                throw ApiException.NotFound("The requesting member was not found.");
+
+            if (member.Role != Roles.User)
+                throw ApiException.Conflict("Only library members can have requests approved.");
+
+            if (member.Status != UserStatus.Approved)
+                throw ApiException.Conflict("Only approved library members can have requests approved.");
 
             var now = DateTime.UtcNow;
             var pickupExpiresAt = now.AddDays(_loanPolicy.PickupWindowDays);
@@ -206,7 +238,7 @@ namespace LibraryMS.Core.Application.Services
 
             var updatedRequest = await _borrowingRequestRepository.ApproveAsync(
                 id,
-                adminId,
+                actorUserId,
                 now,
                 pickupExpiresAt,
                 pickupPass);
@@ -216,20 +248,28 @@ namespace LibraryMS.Core.Application.Services
 
         public async Task<BorrowingRequestDto> RejectAsync(
             int id,
-            string adminId,
-            RejectBorrowingRequestDto dto)
+            string actorUserId,
+            RejectBorrowingRequestDto dto,
+            Roles actorRole)
         {
             await _validationService.ValidateAsync(dto);
 
             var request = await _borrowingRequestRepository.GetByIdWithDetailsAsync(id)
                 ?? throw ApiException.NotFound($"Borrowing request with ID {id} not found.");
 
+            if (actorRole == Roles.Librarian)
+            {
+                var memberIds = await _userService.GetMemberUserIds(null);
+                if (!memberIds.Contains(request.UserId))
+                    throw ApiException.NotFound("Borrowing request not found.");
+            }
+
             if (request.Status != BorrowingRequestStatus.Pending)
                 throw ApiException.Conflict("Only pending requests can be rejected.");
 
             var updatedRequest = await _borrowingRequestRepository.RejectAsync(
                 id,
-                adminId,
+                actorUserId,
                 DateTime.UtcNow,
                 dto.RejectionReason);
 
@@ -265,15 +305,23 @@ namespace LibraryMS.Core.Application.Services
             return await MapToDtoAsync(updatedRequest, includeToken: false);
         }
 
-        public async Task<PickupPassDto> GetPickupPassAsync(int id, string currentUserId, bool isAdmin)
+        public async Task<PickupPassDto> GetPickupPassAsync(int id, string currentUserId, Roles actorRole)
         {
             await ExpireDueAsync();
 
             var request = await _borrowingRequestRepository.GetByIdWithDetailsAsync(id)
                 ?? throw ApiException.NotFound($"Borrowing request with ID {id} not found.");
 
-            if (!isAdmin && request.UserId != currentUserId)
+            var canViewAllRequests = actorRole == Roles.Admin || actorRole == Roles.Librarian;
+            if (!canViewAllRequests && request.UserId != currentUserId)
                 throw ApiException.Forbidden("You are not allowed to view this pickup pass.");
+
+            if (actorRole == Roles.Librarian)
+            {
+                var memberIds = await _userService.GetMemberUserIds(null);
+                if (!memberIds.Contains(request.UserId))
+                    throw ApiException.NotFound("Borrowing request not found.");
+            }
 
             if (request.Status != BorrowingRequestStatus.Approved)
                 throw ApiException.Conflict("A pickup pass is only available for approved requests.");
@@ -296,7 +344,7 @@ namespace LibraryMS.Core.Application.Services
             };
         }
 
-        public async Task<BorrowRecordDto> CheckoutAsync(CheckoutPickupPassDto dto, string adminId)
+        public async Task<BorrowRecordDto> CheckoutAsync(CheckoutPickupPassDto dto, string actorUserId)
         {
             await _validationService.ValidateAsync(dto);
 
@@ -324,6 +372,9 @@ namespace LibraryMS.Core.Application.Services
             var user = await _userService.GetById(request.UserId)
                 ?? throw ApiException.NotFound("User associated with this request was not found.");
 
+            if (user.Role != Roles.User)
+                throw ApiException.Forbidden("Only member accounts can be checked out.");
+
             if (user.Status != UserStatus.Approved)
                 throw ApiException.Forbidden("The user account is not approved and cannot borrow books.");
 
@@ -334,7 +385,7 @@ namespace LibraryMS.Core.Application.Services
 
             var borrowRecord = await _borrowingRequestRepository.CheckoutAsync(
                 pickupPass.PickupPassId,
-                adminId,
+                actorUserId,
                 now,
                 receiptId,
                 dueDate);
@@ -355,7 +406,7 @@ namespace LibraryMS.Core.Application.Services
                 CreatedAt = borrowRecord.CreatedAt,
                 UpdatedAt = borrowRecord.UpdatedAt,
                 Book = _mapper.Map<BookDto>(book),
-                User = user
+                User = ToCirculationMember(user)
             };
         }
 
@@ -396,10 +447,10 @@ namespace LibraryMS.Core.Application.Services
                 BorrowingRequestId = request.BorrowingRequestId,
                 BookId = request.BookId,
                 Book = request.Book != null ? _mapper.Map<BookDto>(request.Book) : null,
-                User = user,
+                User = user == null ? null : ToCirculationMember(user),
                 Status = request.Status,
                 RequestedAt = request.RequestedAt,
-                ReviewedBy = reviewer,
+                ReviewedBy = reviewer == null ? null : ToCirculationMember(reviewer),
                 ReviewedAt = request.ReviewedAt,
                 PickupExpiresAt = request.PickupExpiresAt,
                 RejectionReason = request.RejectionReason,
@@ -407,6 +458,17 @@ namespace LibraryMS.Core.Application.Services
                 CreatedAt = request.CreatedAt,
                 UpdatedAt = request.UpdatedAt,
                 PickupPass = pickupPassDto
+            };
+        }
+
+        private static CirculationMemberDto ToCirculationMember(UserDto user)
+        {
+            return new CirculationMemberDto
+            {
+                Id = user.Id,
+                Name = user.Name,
+                LastName = user.LastName,
+                UniversityId = user.UniversityId
             };
         }
 
@@ -437,12 +499,15 @@ namespace LibraryMS.Core.Application.Services
 
         private async Task<IQueryable<BorrowingRequest>> ApplySearchFilterAsync(
             IQueryable<BorrowingRequest> query,
-            string? search)
+            string? search,
+            Roles actorRole = Roles.User)
         {
             if (string.IsNullOrWhiteSpace(search))
                 return query;
 
-            var users = await _userService.GetUserIds(search);
+            var users = actorRole == Roles.Librarian
+                ? await _userService.GetMemberUserIds(search)
+                : await _userService.GetUserIds(search);
 
             return query.Where(br =>
                 users.Contains(br.UserId) ||

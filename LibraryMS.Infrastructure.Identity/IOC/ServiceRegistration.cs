@@ -1,5 +1,6 @@
 ﻿using LibraryMS.Core.Application.Dtos.Auth;
 using LibraryMS.Core.Application.Interfaces;
+using LibraryMS.Core.Domain.Common.Enum;
 using LibraryMS.Core.Domain.Settings;
 using LibraryMS.Infrastructure.Identity.Contexts;
 using LibraryMS.Infrastructure.Identity.Entities;
@@ -67,6 +68,7 @@ namespace LibraryMS.Infrastructure.Identity.IOC
             {
                 opt.RequireHttpsMetadata = false;
                 opt.SaveToken = false;
+                opt.MapInboundClaims = false;
                 opt.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuerSigningKey = true,
@@ -74,12 +76,72 @@ namespace LibraryMS.Infrastructure.Identity.IOC
                     ValidateAudience = true,
                     ValidateLifetime = true,
                     ClockSkew = TimeSpan.Zero,
+                    RoleClaimType = "roles",
                     ValidIssuer = config["JwtSettings:Issuer"],
                     ValidAudience = config["JwtSettings:Audience"],
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config["JwtSettings:SecretKey"] ?? "")),
                 };
                 opt.Events = new JwtBearerEvents()
                 {
+                    OnTokenValidated = async context =>
+                    {
+                        var principal = context.Principal;
+                        var userId = principal?.FindFirst("uid")?.Value;
+
+                        if (principal == null)
+                        {
+                            context.Fail("The token does not identify a user.");
+                            return;
+                        }
+
+                        if (string.IsNullOrEmpty(userId))
+                        {
+                            context.Fail("The token does not identify a user.");
+                            return;
+                        }
+
+                        var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<User>>();
+                        var identityContext = context.HttpContext.RequestServices.GetRequiredService<IdentityContext>();
+                        var user = await userManager.FindByIdAsync(userId);
+
+                        if (user == null)
+                        {
+                            context.Fail("The account is inactive.");
+                            return;
+                        }
+
+                        if (user.Status == UserStatus.Blocked)
+                        {
+                            context.Fail("The account is inactive.");
+                            return;
+                        }
+
+                        var hasUnacceptedStaffInvitation = await identityContext.StaffInvitations
+                            .AnyAsync(invitation => invitation.UserId == userId && invitation.AcceptedAtUtc == null);
+
+                        if (hasUnacceptedStaffInvitation)
+                        {
+                            context.Fail("The staff invitation has not been accepted.");
+                            return;
+                        }
+
+                        var currentRoles = await userManager.GetRolesAsync(user);
+                        var roleClaimType = context.Options.TokenValidationParameters.RoleClaimType;
+                        var tokenRoles = principal.FindAll(roleClaimType)
+                            .Select(claim => claim.Value)
+                            .ToArray();
+
+                        if (currentRoles.Count != tokenRoles.Length)
+                        {
+                            context.Fail("The account role has changed.");
+                            return;
+                        }
+
+                        if (currentRoles.Any(role => !tokenRoles.Contains(role, StringComparer.OrdinalIgnoreCase)))
+                        {
+                            context.Fail("The account role has changed.");
+                        }
+                    },
                     OnChallenge = c =>
                     {
                         c.HandleResponse();
@@ -110,6 +172,8 @@ namespace LibraryMS.Infrastructure.Identity.IOC
             #region Services
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<IStaffInvitationService, StaffInvitationService>();
+            services.AddScoped<ISecurityAuditService, SecurityAuditService>();
             #endregion
 
 

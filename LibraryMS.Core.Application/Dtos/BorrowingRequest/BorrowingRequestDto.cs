@@ -9,10 +9,10 @@ namespace LibraryMS.Core.Application.Dtos.BorrowingRequest
         public int BorrowingRequestId { get; set; }
         public int BookId { get; set; }
         public BookDto? Book { get; set; }
-        public UserDto? User { get; set; }
+        public CirculationMemberDto? User { get; set; }
         public BorrowingRequestStatus Status { get; set; }
         public DateTime RequestedAt { get; set; }
-        public UserDto? ReviewedBy { get; set; }
+        public CirculationMemberDto? ReviewedBy { get; set; }
         public DateTime? ReviewedAt { get; set; }
         public DateTime? PickupExpiresAt { get; set; }
         public string? RejectionReason { get; set; }

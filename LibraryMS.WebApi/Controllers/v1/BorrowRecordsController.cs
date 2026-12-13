@@ -19,7 +19,7 @@ namespace LibraryMS.WebApi.Controllers.v1
 
         // GET
         [HttpGet]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(BorrowRecordDto))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetAllBorrowRecord(
@@ -30,7 +30,11 @@ namespace LibraryMS.WebApi.Controllers.v1
             [FromQuery] string? order)
 
         {
-            var dtoList = await _borrowRecordService.GetAllAsync(search, status, order, page, limit);
+            var actorRole = Roles.Admin;
+            if (User.IsInRole(nameof(Roles.Librarian)))
+                actorRole = Roles.Librarian;
+
+            var dtoList = await _borrowRecordService.GetAllAsync(search, status, order, page, limit, actorRole);
             return Ok(dtoList);
 
         }
@@ -104,7 +108,7 @@ namespace LibraryMS.WebApi.Controllers.v1
 
         // POST
         [HttpPost]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}")]
         [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(BorrowRecordDto))]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -127,7 +131,7 @@ namespace LibraryMS.WebApi.Controllers.v1
 
         // PATCH
         [HttpPatch("{id}/return")]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}, {nameof(Roles.User)}")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -141,12 +145,24 @@ namespace LibraryMS.WebApi.Controllers.v1
             if (string.IsNullOrEmpty(currentUserId))
                 return Unauthorized();
 
-            var isAdmin = User.IsInRole(nameof(Roles.Admin));
-            var isSuccess = await _borrowRecordService.ReturnBorrowedRecordAsync(id, currentUserId, isAdmin);
+            var isSuccess = await _borrowRecordService.ReturnBorrowedRecordAsync(
+                id,
+                currentUserId,
+                GetCurrentRole());
             if (!isSuccess)
                 return BadRequest("Failed to return borrow record.");
 
             return Ok(new { message = "Book returned successfully." });
+        }
+        private Roles GetCurrentRole()
+        {
+            if (User.IsInRole(nameof(Roles.Admin)))
+                return Roles.Admin;
+
+            if (User.IsInRole(nameof(Roles.Librarian)))
+                return Roles.Librarian;
+
+            return Roles.User;
         }
     }
 }

@@ -791,7 +791,7 @@ namespace LibraryMS.Tests.UnitTests.Services
             context.BorrowRecords.Add(CreateBorrowRecord(1));
             await context.SaveChangesAsync();
 
-            var result = await service.ReturnBorrowedRecordAsync(1, "user-1", false);
+            var result = await service.ReturnBorrowedRecordAsync(1, "user-1", Roles.User);
 
             result.Should().BeTrue();
         }
@@ -806,7 +806,7 @@ namespace LibraryMS.Tests.UnitTests.Services
             await context.SaveChangesAsync();
 
             var exception = await Assert.ThrowsAsync<ApiException>(() =>
-                service.ReturnBorrowedRecordAsync(1, "user-1", false));
+                service.ReturnBorrowedRecordAsync(1, "user-1", Roles.User));
 
             exception.StatusCode.Should().Be((int)HttpStatusCode.Forbidden);
 
@@ -825,7 +825,7 @@ namespace LibraryMS.Tests.UnitTests.Services
             context.BorrowRecords.Add(CreateBorrowRecord(1, userId: "user-2"));
             await context.SaveChangesAsync();
 
-            var result = await service.ReturnBorrowedRecordAsync(1, "admin-1", true);
+            var result = await service.ReturnBorrowedRecordAsync(1, "admin-1", Roles.Admin);
 
             result.Should().BeTrue();
         }
@@ -836,7 +836,7 @@ namespace LibraryMS.Tests.UnitTests.Services
             var service = CreateService();
 
             var exception = await Assert.ThrowsAsync<ApiException>(() =>
-                service.ReturnBorrowedRecordAsync(999, "user-1", false));
+                service.ReturnBorrowedRecordAsync(999, "user-1", Roles.User));
 
             exception.StatusCode.Should().Be((int)HttpStatusCode.NotFound);
         }

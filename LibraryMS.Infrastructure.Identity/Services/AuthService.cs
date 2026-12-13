@@ -66,6 +66,9 @@ namespace LibraryMS.Infrastructure.Identity.Services
                 throw ApiException.Conflict($"User with email {loginDto.Email} is not registered.");
             }
 
+            if (await HasUnacceptedStaffInvitationAsync(user.Id))
+                throw ApiException.Forbidden("Accept the staff invitation before signing in.");
+
             if (user.Status == UserStatus.Blocked)
             {
                 throw ApiException.Forbidden($"Account for user {user.Name + " " + user.LastName} is blocked.");
@@ -143,11 +146,30 @@ namespace LibraryMS.Infrastructure.Identity.Services
                 .Include(rt => rt.User)
                 .FirstOrDefaultAsync(rt => rt.Token == refreshTokenRequest);
 
-            if (refreshToken is null || refreshToken.Expires < DateTime.UtcNow)
+            if (refreshToken is null)
                 throw ApiException.Unauthorized("Invalid or expired refresh token.");
 
-            var isDemoUser = await _userManager.IsInRoleAsync(refreshToken.User!, Roles.Demo.ToString());
-            string accesstoken = new JwtSecurityTokenHandler().WriteToken(await GenerateJwtToken(refreshToken.User!));
+            if (refreshToken.Expires < DateTime.UtcNow)
+                throw ApiException.Unauthorized("Invalid or expired refresh token.");
+
+            var user = refreshToken.User;
+            if (user == null)
+                throw ApiException.Unauthorized("Invalid or expired refresh token.");
+
+            if (user.Status == UserStatus.Blocked)
+            {
+                await RevokeRefreshTokenAsync(refreshToken.UserId);
+                throw ApiException.Unauthorized("Invalid or expired refresh token.");
+            }
+
+            if (await HasUnacceptedStaffInvitationAsync(user.Id))
+            {
+                await RevokeRefreshTokenAsync(refreshToken.UserId);
+                throw ApiException.Unauthorized("Invalid or expired refresh token.");
+            }
+
+            var isDemoUser = await _userManager.IsInRoleAsync(user, Roles.Demo.ToString());
+            string accesstoken = new JwtSecurityTokenHandler().WriteToken(await GenerateJwtToken(user));
 
             refreshToken.Token = GenerateRefreshToken();
             refreshToken.Expires = isDemoUser ? DateTime.UtcNow.AddMinutes(60)
@@ -393,6 +415,12 @@ namespace LibraryMS.Infrastructure.Identity.Services
             token = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
 
             return token;
+        }
+
+        private Task<bool> HasUnacceptedStaffInvitationAsync(string userId)
+        {
+            return _context.StaffInvitations
+                .AnyAsync(invitation => invitation.UserId == userId && invitation.AcceptedAtUtc == null);
         }
 
         #endregion

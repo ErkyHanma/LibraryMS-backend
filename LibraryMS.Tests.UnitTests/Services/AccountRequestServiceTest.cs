@@ -216,7 +216,7 @@ namespace LibraryMS.Tests.UnitTests.Services
                 Times.Once);
 
             _userServiceMock.Verify(
-                x => x.ChangeStatus(request.UserId, UserStatus.Approved),
+                x => x.ChangeStatus(request.UserId, UserStatus.Approved, "admin-1"),
                 Times.Once);
         }
 

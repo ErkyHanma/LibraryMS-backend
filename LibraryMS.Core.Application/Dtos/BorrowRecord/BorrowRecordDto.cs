@@ -6,7 +6,7 @@ namespace LibraryMS.Core.Application.Dtos.BorrowRecord
     public class BorrowRecordDto
     {
         public int BorrowRecordId { get; set; }
-        public required UserDto User { get; set; }
+        public required CirculationMemberDto User { get; set; }
         public required BookDto Book { get; set; }
         public required string ReceiptId { get; set; }
         public int? BorrowingRequestId { get; set; }

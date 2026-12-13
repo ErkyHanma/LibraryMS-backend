@@ -2,10 +2,12 @@
 using LibraryMS.Core.Application.Dtos.Base;
 using LibraryMS.Core.Application.Dtos.Book;
 using LibraryMS.Core.Application.Dtos.BorrowRecord;
+using LibraryMS.Core.Application.Dtos.User;
 using LibraryMS.Core.Application.Exceptions;
 using LibraryMS.Core.Application.Interfaces;
 using LibraryMS.Core.Domain.Entities;
 using LibraryMS.Core.Domain.Interfaces.Repositories;
+using LibraryMS.Core.Domain.Common.Enum;
 using LibraryMS.Core.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -38,7 +40,13 @@ namespace LibraryMS.Core.Application.Services
         }
 
 
-        public async Task<PaginatedResult<BorrowRecordDto>> GetAllAsync(string? search, string? status, string? order = "desc", int page = 1, int limit = 10)
+        public async Task<PaginatedResult<BorrowRecordDto>> GetAllAsync(
+            string? search,
+            string? status,
+            string? order = "desc",
+            int page = 1,
+            int limit = 10,
+            Roles actorRole = Roles.Admin)
         {
             // Validate parameters
             if (page < 1) page = 1;
@@ -49,6 +57,14 @@ namespace LibraryMS.Core.Application.Services
                 .GetAllQueryWithInclude(["Book.BookCategories.Category"])
                 .IgnoreQueryFilters()
                 .Where(br => br.DeletedAt == null);
+
+            if (actorRole == Roles.Librarian)
+            {
+                var memberIds = await _userService.GetMemberUserIds(null);
+                query = query
+                    .Where(record => record.ReturnDate == null)
+                    .Where(record => memberIds.Contains(record.UserId));
+            }
 
             // Filter by status
             if (!string.IsNullOrEmpty(status))
@@ -76,7 +92,9 @@ namespace LibraryMS.Core.Application.Services
             if (!string.IsNullOrEmpty(search))
             {
                 // get IDs of users matching the search term (by name or last name)
-                var users = await _userService.GetUserIds(search);
+                var users = actorRole == Roles.Librarian
+                    ? await _userService.GetMemberUserIds(search)
+                    : await _userService.GetUserIds(search);
 
                 query = query.Where(br =>
                  users.Contains(br.UserId) ||
@@ -105,7 +123,6 @@ namespace LibraryMS.Core.Application.Services
             {
                 // get for each borrow record the user information
                 var userDto = await _userService.GetById(borrowRecord.UserId);
-
                 if (userDto == null)
                     continue;
 
@@ -122,8 +139,18 @@ namespace LibraryMS.Core.Application.Services
                     CreatedAt = borrowRecord.CreatedAt,
                     UpdatedAt = borrowRecord.UpdatedAt,
                     Book = _mapper.Map<BookDto>(borrowRecord.Book),
-                    User = userDto
+                    User = ToCirculationMember(userDto)
                 };
+
+                if (actorRole == Roles.Librarian)
+                {
+                    dto.ReceiptId = string.Empty;
+                    dto.BorrowingRequestId = null;
+                    dto.ProcessedByUserId = null;
+                    dto.ReturnedByUserId = null;
+                    dto.CreatedAt = borrowRecord.BorrowDate;
+                    dto.UpdatedAt = null;
+                }
 
                 listDtos.Add(dto);
             }
@@ -207,6 +234,8 @@ namespace LibraryMS.Core.Application.Services
             {
                 // get for each borrow record the user information
                 var userDto = await _userService.GetById(borrowRecord.UserId);
+                if (userDto == null)
+                    continue;
 
                 var dto = new BorrowRecordDto
                 {
@@ -221,7 +250,7 @@ namespace LibraryMS.Core.Application.Services
                     CreatedAt = borrowRecord.CreatedAt,
                     UpdatedAt = borrowRecord.UpdatedAt,
                     Book = _mapper.Map<BookDto>(borrowRecord.Book),
-                    User = userDto
+                    User = ToCirculationMember(userDto)
                 };
 
                 listDtos.Add(dto);
@@ -255,6 +284,8 @@ namespace LibraryMS.Core.Application.Services
 
             // get the borrow record the user information
             var userDto = await _userService.GetById(borrowRecord.UserId);
+            if (userDto == null)
+                return null;
 
             var borrowRecordDto = new BorrowRecordDto
             {
@@ -269,7 +300,7 @@ namespace LibraryMS.Core.Application.Services
                 CreatedAt = borrowRecord.CreatedAt,
                 UpdatedAt = borrowRecord.UpdatedAt,
                 Book = _mapper.Map<BookDto>(borrowRecord.Book),
-                User = userDto
+                User = ToCirculationMember(userDto!)
             };
 
 
@@ -346,21 +377,32 @@ namespace LibraryMS.Core.Application.Services
                 CreatedAt = returnEntity.CreatedAt,
                 UpdatedAt = returnEntity.UpdatedAt,
                 Book = _mapper.Map<BookDto>(returnEntity.Book),
-                User = userDto
+                User = ToCirculationMember(userDto)
             };
         }
 
-        public async Task<bool> ReturnBorrowedRecordAsync(int borrowRecordId, string currentUserId, bool isAdmin)
+        public async Task<bool> ReturnBorrowedRecordAsync(int borrowRecordId, string currentUserId, Roles actorRole)
         {
             var borrowRecord = await _borrowRecordRepository.GetByIdAsync(borrowRecordId);
 
             if (borrowRecord == null)
                 throw ApiException.NotFound($"Borrowed record with ID {borrowRecordId} not found");
 
-            if (!isAdmin && borrowRecord.UserId != currentUserId)
+            if (actorRole != Roles.Admin && actorRole != Roles.Librarian && borrowRecord.UserId != currentUserId)
                 throw ApiException.Forbidden("You are not allowed to return this borrow record.");
 
             return await _borrowRecordRepository.ReturnBorrowedRecordAsync(borrowRecordId, currentUserId);
+        }
+
+        private static CirculationMemberDto ToCirculationMember(UserDto user)
+        {
+            return new CirculationMemberDto
+            {
+                Id = user.Id,
+                Name = user.Name,
+                LastName = user.LastName,
+                UniversityId = user.UniversityId
+            };
         }
 
 

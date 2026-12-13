@@ -165,7 +165,7 @@ namespace LibraryMS.Core.Application.Services
 
             // If request is approved, update user status
             if (status == AccountRequestStatus.Approved)
-                await _userService.ChangeStatus(updatedRequest.UserId, UserStatus.Approved);
+                await _userService.ChangeStatus(updatedRequest.UserId, UserStatus.Approved, reviewerId);
 
             // Send confirmation email
             var subject = status == AccountRequestStatus.Approved ? "Account Approved" : "Account Rejected";

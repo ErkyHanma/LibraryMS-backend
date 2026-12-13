@@ -35,6 +35,9 @@ namespace LibraryMS.Core.Application.Services
             var user = await _userService.GetById(userId)
                 ?? throw ApiException.NotFound("Member not found.");
 
+            if (user.Role != Roles.User)
+                throw ApiException.Forbidden("Only approved library members can borrow books.");
+
             if (user.Status == UserStatus.Pending)
                 throw ApiException.Forbidden("This account is awaiting approval and cannot borrow yet.");
 
