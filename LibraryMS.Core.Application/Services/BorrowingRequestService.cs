@@ -22,6 +22,8 @@ namespace LibraryMS.Core.Application.Services
         private readonly IUserService _userService;
         private readonly IValidationService _validationService;
         private readonly ICheckoutEligibilityService _checkoutEligibility;
+        private readonly IBorrowingRequestExpiryService _borrowingRequestExpiryService;
+        private readonly IBorrowingNotificationService _borrowingNotificationService;
         private readonly IPickupPassTokenService _pickupPassTokenService;
         private readonly IMapper _mapper;
         private readonly LoanPolicy _loanPolicy;
@@ -32,6 +34,8 @@ namespace LibraryMS.Core.Application.Services
             IUserService userService,
             IValidationService validationService,
             ICheckoutEligibilityService checkoutEligibility,
+            IBorrowingRequestExpiryService borrowingRequestExpiryService,
+            IBorrowingNotificationService borrowingNotificationService,
             IPickupPassTokenService pickupPassTokenService,
             IMapper mapper,
             IOptions<LoanPolicy> loanPolicy)
@@ -41,6 +45,8 @@ namespace LibraryMS.Core.Application.Services
             _userService = userService;
             _validationService = validationService;
             _checkoutEligibility = checkoutEligibility;
+            _borrowingRequestExpiryService = borrowingRequestExpiryService;
+            _borrowingNotificationService = borrowingNotificationService;
             _pickupPassTokenService = pickupPassTokenService;
             _mapper = mapper;
             _loanPolicy = loanPolicy.Value;
@@ -55,7 +61,7 @@ namespace LibraryMS.Core.Application.Services
             Roles actorRole = Roles.Admin)
         {
             NormalizePagination(ref page, ref limit);
-            await ExpireDueAsync();
+            await _borrowingRequestExpiryService.ExpireDueAsync();
 
             var query = _borrowingRequestRepository
                 .GetAllQueryWithInclude(["Book.BookCategories.Category", "PickupPasses"]);
@@ -108,7 +114,7 @@ namespace LibraryMS.Core.Application.Services
             int limit = 10)
         {
             NormalizePagination(ref page, ref limit);
-            await ExpireDueAsync();
+            await _borrowingRequestExpiryService.ExpireDueAsync();
 
             var query = _borrowingRequestRepository
                 .GetAllQueryWithInclude(["Book.BookCategories.Category", "PickupPasses"])
@@ -149,7 +155,7 @@ namespace LibraryMS.Core.Application.Services
 
         public async Task<BorrowingRequestDto?> GetByIdAsync(int id, string currentUserId, Roles actorRole)
         {
-            await ExpireDueAsync();
+            await _borrowingRequestExpiryService.ExpireDueAsync();
 
             var request = await _borrowingRequestRepository.GetByIdWithDetailsAsync(id);
 
@@ -243,6 +249,11 @@ namespace LibraryMS.Core.Application.Services
                 pickupExpiresAt,
                 pickupPass);
 
+            await _borrowingNotificationService.SendRequestApprovedAsync(
+                member,
+                updatedRequest.Book?.Title ?? "your requested book",
+                pickupExpiresAt);
+
             return await MapToDtoAsync(updatedRequest, includeToken: true);
         }
 
@@ -273,12 +284,22 @@ namespace LibraryMS.Core.Application.Services
                 DateTime.UtcNow,
                 dto.RejectionReason);
 
+            var member = await _userService.GetById(updatedRequest.UserId);
+
+            if (member != null)
+            {
+                await _borrowingNotificationService.SendRequestRejectedAsync(
+                    member,
+                    updatedRequest.Book?.Title ?? "your requested book",
+                    updatedRequest.RejectionReason);
+            }
+
             return await MapToDtoAsync(updatedRequest, includeToken: false);
         }
 
         public async Task<BorrowingRequestDto> CancelAsync(int id, string userId)
         {
-            await ExpireDueAsync();
+            await _borrowingRequestExpiryService.ExpireDueAsync();
 
             var request = await _borrowingRequestRepository.GetByIdWithDetailsAsync(id)
                 ?? throw ApiException.NotFound($"Borrowing request with ID {id} not found.");
@@ -296,7 +317,7 @@ namespace LibraryMS.Core.Application.Services
                 request.PickupExpiresAt != null &&
                 request.PickupExpiresAt < now)
             {
-                await ExpireDueAsync();
+                await _borrowingRequestExpiryService.ExpireDueAsync();
                 throw ApiException.Conflict("The pickup window for this request has expired.");
             }
 
@@ -307,7 +328,7 @@ namespace LibraryMS.Core.Application.Services
 
         public async Task<PickupPassDto> GetPickupPassAsync(int id, string currentUserId, Roles actorRole)
         {
-            await ExpireDueAsync();
+            await _borrowingRequestExpiryService.ExpireDueAsync();
 
             var request = await _borrowingRequestRepository.GetByIdWithDetailsAsync(id)
                 ?? throw ApiException.NotFound($"Borrowing request with ID {id} not found.");
@@ -349,9 +370,10 @@ namespace LibraryMS.Core.Application.Services
             await _validationService.ValidateAsync(dto);
 
             var now = DateTime.UtcNow;
-            await ExpireDueAsync();
+            await _borrowingRequestExpiryService.ExpireDueAsync();
 
-            var tokenHash = _pickupPassTokenService.ComputeHash(dto.Token);
+            var token = string.Concat(dto.Token.Where(character => !char.IsWhiteSpace(character)));
+            var tokenHash = _pickupPassTokenService.ComputeHash(token);
 
             var pickupPass = await _borrowingRequestRepository
                 .GetActivePickupPassByTokenHashAsync(tokenHash)
@@ -365,7 +387,7 @@ namespace LibraryMS.Core.Application.Services
 
             if (request.PickupExpiresAt != null && request.PickupExpiresAt < now)
             {
-                await ExpireDueAsync();
+                await _borrowingRequestExpiryService.ExpireDueAsync();
                 throw ApiException.Conflict("The pickup window for this request has expired.");
             }
 
@@ -392,6 +414,12 @@ namespace LibraryMS.Core.Application.Services
 
             var book = borrowRecord.Book ?? await _bookRepository.GetByIdAsync(borrowRecord.BookId)
                 ?? throw ApiException.NotFound($"Book with ID {borrowRecord.BookId} not found");
+
+            await _borrowingNotificationService.SendLoanCheckedOutAsync(
+                user,
+                book.Title,
+                borrowRecord.DueDate,
+                borrowRecord.ReceiptId);
 
             return new BorrowRecordDto
             {
@@ -516,9 +544,5 @@ namespace LibraryMS.Core.Application.Services
                   br.Book.Author.ToLower().Contains(search.ToLower()))));
         }
 
-        private async Task ExpireDueAsync()
-        {
-            await _borrowingRequestRepository.ExpireDueAsync(DateTime.UtcNow);
-        }
     }
 }

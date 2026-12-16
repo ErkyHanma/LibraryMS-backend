@@ -11,6 +11,7 @@ using LibraryMS.Core.Domain.Entities;
 using LibraryMS.Infrastructure.Persistence.Contexts;
 using LibraryMS.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Moq;
 
 namespace LibraryMS.Tests.UnitTests.Services
@@ -21,6 +22,7 @@ namespace LibraryMS.Tests.UnitTests.Services
         private readonly Mock<IEmailService> _emailService;
         private readonly Mock<IEmailTemplateService> _emailTemplateService;
         private readonly Mock<IUserService> _userServiceMock;
+        private readonly Mock<IConfiguration> _configuration;
         private readonly IMapper _mapper;
 
         public AccountRequestServiceTest()
@@ -38,6 +40,8 @@ namespace LibraryMS.Tests.UnitTests.Services
             _emailService = new Mock<IEmailService>();
             _emailTemplateService = new Mock<IEmailTemplateService>();
             _userServiceMock = new Mock<IUserService>();
+            _configuration = new Mock<IConfiguration>();
+            _configuration.Setup(c => c["Frontend:Url"]).Returns("https://library.example.com");
         }
 
 
@@ -52,7 +56,8 @@ namespace LibraryMS.Tests.UnitTests.Services
                 _userServiceMock.Object,
                 _emailService.Object,
                 _emailTemplateService.Object,
-                _mapper
+                _mapper,
+                _configuration.Object
             );
         }
 

@@ -12,6 +12,7 @@ using LibraryMS.Core.Domain.Settings;
 using LibraryMS.Infrastructure.Persistence.Contexts;
 using LibraryMS.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using System.Net;
@@ -23,6 +24,7 @@ namespace LibraryMS.Tests.UnitTests.Services
         private readonly DbContextOptions<LibraryMSContext> _dbContextOptions;
         private readonly Mock<IValidationService> _validationServiceMock;
         private readonly Mock<IUserService> _userServiceMock;
+        private readonly Mock<IBorrowingNotificationService> _borrowingNotificationServiceMock;
         private readonly IMapper _mapper;
 
         public BorrowRecordServiceTest()
@@ -41,6 +43,7 @@ namespace LibraryMS.Tests.UnitTests.Services
             _mapper = config.CreateMapper();
             _validationServiceMock = new Mock<IValidationService>();
             _userServiceMock = new Mock<IUserService>();
+            _borrowingNotificationServiceMock = new Mock<IBorrowingNotificationService>();
         }
 
         public BorrowRecordService CreateService(LoanPolicy? loanPolicy = null)
@@ -49,10 +52,16 @@ namespace LibraryMS.Tests.UnitTests.Services
             var context = new LibraryMSContext(_dbContextOptions);
             var borrowRecordRepo = new BorrowRecordRepository(context);
             var borrowingRequestRepo = new BorrowingRequestRepository(context, new BookRepository(context));
+            var expiryService = new BorrowingRequestExpiryService(
+                borrowingRequestRepo,
+                _userServiceMock.Object,
+                _borrowingNotificationServiceMock.Object,
+                NullLogger<BorrowingRequestExpiryService>.Instance);
             var checkoutEligibility = new CheckoutEligibilityService(
                 _userServiceMock.Object,
                 borrowRecordRepo,
                 borrowingRequestRepo,
+                expiryService,
                 Options.Create(policy));
 
             return new BorrowRecordService(
@@ -60,6 +69,7 @@ namespace LibraryMS.Tests.UnitTests.Services
                 _userServiceMock.Object,
                 _validationServiceMock.Object,
                 checkoutEligibility,
+                _borrowingNotificationServiceMock.Object,
                 _mapper,
                 Options.Create(policy)
             );
@@ -401,6 +411,12 @@ namespace LibraryMS.Tests.UnitTests.Services
             result.Should().NotBeNull();
             result!.User!.Id.Should().Be("user-1");
             result.ReceiptId.Should().NotBeNullOrEmpty();
+
+            _borrowingNotificationServiceMock.Verify(n => n.SendLoanCheckedOutAsync(
+                It.Is<UserDto>(u => u.Id == "user-1"),
+                "Test Title",
+                result.DueDate,
+                result.ReceiptId), Times.Once);
         }
 
 
@@ -791,9 +807,19 @@ namespace LibraryMS.Tests.UnitTests.Services
             context.BorrowRecords.Add(CreateBorrowRecord(1));
             await context.SaveChangesAsync();
 
+            _userServiceMock
+                .Setup(u => u.GetById("user-1"))
+                .ReturnsAsync(CreateUserDto("user-1"));
+
             var result = await service.ReturnBorrowedRecordAsync(1, "user-1", Roles.User);
 
             result.Should().BeTrue();
+
+            _borrowingNotificationServiceMock.Verify(n => n.SendLoanReturnedAsync(
+                It.Is<UserDto>(u => u.Id == "user-1"),
+                "Test Title",
+                It.IsAny<DateTime>(),
+                "receipt-1"), Times.Once);
         }
 
         [Fact]

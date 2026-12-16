@@ -20,6 +20,7 @@ namespace LibraryMS.Core.Application.Services
         private readonly IUserService _userService;
         private readonly IValidationService _validationService;
         private readonly ICheckoutEligibilityService _checkoutEligibility;
+        private readonly IBorrowingNotificationService _borrowingNotificationService;
         private readonly IMapper _mapper;
         private readonly LoanPolicy _loanPolicy;
 
@@ -28,6 +29,7 @@ namespace LibraryMS.Core.Application.Services
             IUserService userService,
             IValidationService validationService,
             ICheckoutEligibilityService checkoutEligibility,
+            IBorrowingNotificationService borrowingNotificationService,
             IMapper mapper,
             IOptions<LoanPolicy> loanPolicy)
         {
@@ -35,6 +37,7 @@ namespace LibraryMS.Core.Application.Services
             _userService = userService;
             _validationService = validationService;
             _checkoutEligibility = checkoutEligibility;
+            _borrowingNotificationService = borrowingNotificationService;
             _mapper = mapper;
             _loanPolicy = loanPolicy.Value;
         }
@@ -364,6 +367,12 @@ namespace LibraryMS.Core.Application.Services
             if (returnEntity == null)
                 return null;
 
+            await _borrowingNotificationService.SendLoanCheckedOutAsync(
+                userDto,
+                returnEntity.Book?.Title ?? "your book",
+                returnEntity.DueDate,
+                returnEntity.ReceiptId);
+
             return new BorrowRecordDto
             {
                 BorrowRecordId = returnEntity.BorrowRecordId,
@@ -383,7 +392,9 @@ namespace LibraryMS.Core.Application.Services
 
         public async Task<bool> ReturnBorrowedRecordAsync(int borrowRecordId, string currentUserId, Roles actorRole)
         {
-            var borrowRecord = await _borrowRecordRepository.GetByIdAsync(borrowRecordId);
+            var borrowRecord = await _borrowRecordRepository
+                .GetAllQueryWithInclude(["Book"])
+                .FirstOrDefaultAsync(br => br.BorrowRecordId == borrowRecordId);
 
             if (borrowRecord == null)
                 throw ApiException.NotFound($"Borrowed record with ID {borrowRecordId} not found");
@@ -391,7 +402,23 @@ namespace LibraryMS.Core.Application.Services
             if (actorRole != Roles.Admin && actorRole != Roles.Librarian && borrowRecord.UserId != currentUserId)
                 throw ApiException.Forbidden("You are not allowed to return this borrow record.");
 
-            return await _borrowRecordRepository.ReturnBorrowedRecordAsync(borrowRecordId, currentUserId);
+            var returned = await _borrowRecordRepository.ReturnBorrowedRecordAsync(borrowRecordId, currentUserId);
+
+            if (returned)
+            {
+                var member = await _userService.GetById(borrowRecord.UserId);
+
+                if (member != null)
+                {
+                    await _borrowingNotificationService.SendLoanReturnedAsync(
+                        member,
+                        borrowRecord.Book?.Title ?? "your book",
+                        borrowRecord.ReturnDate ?? DateTime.UtcNow,
+                        borrowRecord.ReceiptId);
+                }
+            }
+
+            return returned;
         }
 
         private static CirculationMemberDto ToCirculationMember(UserDto user)

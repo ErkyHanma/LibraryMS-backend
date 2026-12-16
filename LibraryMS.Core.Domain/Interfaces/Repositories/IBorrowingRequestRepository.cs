@@ -20,7 +20,7 @@ namespace LibraryMS.Core.Domain.Interfaces.Repositories
             DateTime reviewedAt,
             string? rejectionReason);
         Task<BorrowingRequest> CancelAsync(int borrowingRequestId, DateTime cancelledAt);
-        Task<int> ExpireDueAsync(DateTime now);
+        Task<List<BorrowingRequest>> ExpireDueAsync(DateTime now);
         Task<BorrowRecord> CheckoutAsync(
             int pickupPassId,
             string processedByUserId,

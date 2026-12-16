@@ -225,7 +225,7 @@ namespace LibraryMS.Infrastructure.Persistence.Repositories
             }
         }
 
-        public async Task<int> ExpireDueAsync(DateTime now)
+        public async Task<List<BorrowingRequest>> ExpireDueAsync(DateTime now)
         {
             var dueRequests = await _context.BorrowingRequests
                 .Include(br => br.Book)
@@ -237,7 +237,7 @@ namespace LibraryMS.Infrastructure.Persistence.Repositories
                 .ToListAsync();
 
             if (dueRequests.Count == 0)
-                return 0;
+                return dueRequests;
 
             await using var transaction = await BeginTransactionIfSupportedAsync();
 
@@ -262,17 +262,17 @@ namespace LibraryMS.Infrastructure.Persistence.Repositories
                 // The expired requests and their books are now stale in the tracker.
                 _context.ChangeTracker.Clear();
 
-                return dueRequests.Count;
+                return dueRequests;
             }
             catch (DbUpdateConcurrencyException)
             {
                 _context.ChangeTracker.Clear();
-                return 0;
+                return new List<BorrowingRequest>();
             }
             catch (DbUpdateException ex) when (IsConstraintViolation(ex))
             {
                 _context.ChangeTracker.Clear();
-                return 0;
+                return new List<BorrowingRequest>();
             }
         }
 

@@ -14,23 +14,26 @@ namespace LibraryMS.Core.Application.Services
         private readonly IUserService _userService;
         private readonly IBorrowRecordRepository _borrowRecordRepository;
         private readonly IBorrowingRequestRepository _borrowingRequestRepository;
+        private readonly IBorrowingRequestExpiryService _borrowingRequestExpiryService;
         private readonly LoanPolicy _loanPolicy;
 
         public CheckoutEligibilityService(
             IUserService userService,
             IBorrowRecordRepository borrowRecordRepository,
             IBorrowingRequestRepository borrowingRequestRepository,
+            IBorrowingRequestExpiryService borrowingRequestExpiryService,
             IOptions<LoanPolicy> loanPolicy)
         {
             _userService = userService;
             _borrowRecordRepository = borrowRecordRepository;
             _borrowingRequestRepository = borrowingRequestRepository;
+            _borrowingRequestExpiryService = borrowingRequestExpiryService;
             _loanPolicy = loanPolicy.Value;
         }
 
         public async Task<UserDto> EnsureMemberCanBorrowAsync(string userId)
         {
-            await _borrowingRequestRepository.ExpireDueAsync(DateTime.UtcNow);
+            await _borrowingRequestExpiryService.ExpireDueAsync();
 
             var user = await _userService.GetById(userId)
                 ?? throw ApiException.NotFound("Member not found.");
