@@ -160,7 +160,7 @@ Each layer exposes an extension method to `IServiceCollection` to register its o
 The system manages two EF Core contexts — `LibraryMSContext` for library data and `IdentityContext` for authentication — whose relationships are illustrated in the diagram below.
 
 <div align="center">
-<img width="900" alt="LibraryMS DB Diagram" src="https://github.com/user-attachments/assets/62236666-6fa2-4b8c-8d2b-a9281f8000de" />
+<img width="900" alt="LibraryMS DB" src="https://github.com/user-attachments/assets/f561bc0d-19cd-4de4-9260-4c0a8ef58584" />
 
 </div>
 
@@ -279,7 +279,7 @@ docker run -p 8080:8080 libraryms-backend
 
 ---
 
-## ⚠️ Disclaimer
+## ⚠️ Disclaimer <a id="disclaimer"></a>
 
 User data and sample library content are included for demonstration purposes only. Seeded book metadata and cover images belong to their respective authors and publishers and are included solely to demonstrate the platform's catalog features. I do not own, claim ownership of, or have any affiliation with the books or entities referenced within the platform. LibraryMS is not a real library or registered organization of any kind — it is a **personal portfolio project** built purely for educational purposes and to demonstrate full-stack software development skills.
 
