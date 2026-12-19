@@ -166,6 +166,7 @@ namespace LibraryMS.Core.Application.Services
                 Book entity = _mapper.Map<Book>(dto);
                 entity.CoverImageUrl = newImage.FileImageUrl;
                 entity.CoverImageKey = newImage.FileImageKey;
+                entity.AvailableCopies = entity.TotalCopies;
                 Book? returnEntity = await _bookRepository.AddBookWithCategories(entity, dto.CategoryIds);
 
 
@@ -206,6 +207,12 @@ namespace LibraryMS.Core.Application.Services
                 // Validate DTO
                 await _validationService.ValidateAsync(dto);
 
+                var committedCopies = await _bookRepository.CountCommittedCopiesAsync(id);
+
+                if (dto.TotalCopies < committedCopies)
+                    throw ApiException.BadRequest(
+                        $"Total copies cannot be less than {committedCopies} because that many copies are currently on loan or reserved.");
+
                 // Upload new image (if provided)
                 if (dto.CoverFile != null)
                 {
@@ -217,6 +224,7 @@ namespace LibraryMS.Core.Application.Services
                 book.BookId = id;
                 book.CoverImageUrl = newImage?.FileImageUrl ?? existingBook.CoverImageUrl;
                 book.CoverImageKey = newImage?.FileImageKey ?? existingBook.CoverImageKey;
+                book.AvailableCopies = dto.TotalCopies - committedCopies;
 
                 var updatedBook = await _bookRepository.EditBookWithCategories(book, id, dto.CategoryIds);
 

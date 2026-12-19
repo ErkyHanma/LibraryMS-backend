@@ -129,7 +129,12 @@ namespace LibraryMS.Infrastructure.Persistence.Migrations
 
                     b.HasKey("BookId");
 
-                    b.ToTable("Books", (string)null);
+                    b.ToTable("Books", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Books_AvailableCopies_NonNegative", "\"AvailableCopies\" >= 0");
+
+                            t.HasCheckConstraint("CK_Books_AvailableCopies_WithinTotal", "\"AvailableCopies\" <= \"TotalCopies\"");
+                        });
                 });
 
             modelBuilder.Entity("LibraryMS.Core.Domain.Entities.BookCategory", b =>
@@ -161,6 +166,9 @@ namespace LibraryMS.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("BorrowDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("BorrowingRequestId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -172,8 +180,20 @@ namespace LibraryMS.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("DueDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ProcessedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<string>("ReceiptId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("ReturnDate")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReturnedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -184,9 +204,91 @@ namespace LibraryMS.Infrastructure.Persistence.Migrations
 
                     b.HasKey("BorrowRecordId");
 
-                    b.HasIndex("BookId");
+                    b.HasIndex("BorrowingRequestId")
+                        .IsUnique()
+                        .HasFilter("\"BorrowingRequestId\" IS NOT NULL");
+
+                    b.HasIndex("ReceiptId")
+                        .IsUnique();
+
+                    b.HasIndex("BookId", "ReturnDate");
+
+                    b.HasIndex("UserId", "BookId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_BorrowRecords_UserId_BookId_Active")
+                        .HasFilter("\"ReturnDate\" IS NULL AND \"DeletedAt\" IS NULL");
+
+                    b.HasIndex("UserId", "ReturnDate");
 
                     b.ToTable("BorrowRecords", (string)null);
+                });
+
+            modelBuilder.Entity("LibraryMS.Core.Domain.Entities.BorrowingRequest", b =>
+                {
+                    b.Property<int>("BorrowingRequestId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("BorrowingRequestId"));
+
+                    b.Property<int>("BookId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<DateTime?>("PickupExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReviewedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("BorrowingRequestId");
+
+                    b.HasIndex("BookId", "Status");
+
+                    b.HasIndex("UserId", "BookId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" IN (1, 2)");
+
+                    b.HasIndex("UserId", "Status");
+
+                    b.ToTable("BorrowingRequests", (string)null);
                 });
 
             modelBuilder.Entity("LibraryMS.Core.Domain.Entities.Category", b =>
@@ -222,6 +324,49 @@ namespace LibraryMS.Infrastructure.Persistence.Migrations
                     b.ToTable("Categories", (string)null);
                 });
 
+            modelBuilder.Entity("LibraryMS.Core.Domain.Entities.PickupPass", b =>
+                {
+                    b.Property<int>("PickupPassId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("PickupPassId"));
+
+                    b.Property<int>("BorrowingRequestId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("EncryptedToken")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("PickupPassId");
+
+                    b.HasIndex("BorrowingRequestId")
+                        .IsUnique()
+                        .HasFilter("\"RevokedAt\" IS NULL AND \"UsedAt\" IS NULL");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("PickupPasses", (string)null);
+                });
+
             modelBuilder.Entity("LibraryMS.Core.Domain.Entities.BookCategory", b =>
                 {
                     b.HasOne("LibraryMS.Core.Domain.Entities.Book", "Book")
@@ -249,7 +394,36 @@ namespace LibraryMS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("LibraryMS.Core.Domain.Entities.BorrowingRequest", "BorrowingRequest")
+                        .WithOne("BorrowRecord")
+                        .HasForeignKey("LibraryMS.Core.Domain.Entities.BorrowRecord", "BorrowingRequestId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Book");
+
+                    b.Navigation("BorrowingRequest");
+                });
+
+            modelBuilder.Entity("LibraryMS.Core.Domain.Entities.BorrowingRequest", b =>
+                {
+                    b.HasOne("LibraryMS.Core.Domain.Entities.Book", "Book")
+                        .WithMany("BorrowingRequests")
+                        .HasForeignKey("BookId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Book");
+                });
+
+            modelBuilder.Entity("LibraryMS.Core.Domain.Entities.PickupPass", b =>
+                {
+                    b.HasOne("LibraryMS.Core.Domain.Entities.BorrowingRequest", "BorrowingRequest")
+                        .WithMany("PickupPasses")
+                        .HasForeignKey("BorrowingRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BorrowingRequest");
                 });
 
             modelBuilder.Entity("LibraryMS.Core.Domain.Entities.Book", b =>
@@ -257,6 +431,15 @@ namespace LibraryMS.Infrastructure.Persistence.Migrations
                     b.Navigation("BookCategories");
 
                     b.Navigation("BorrowRecords");
+
+                    b.Navigation("BorrowingRequests");
+                });
+
+            modelBuilder.Entity("LibraryMS.Core.Domain.Entities.BorrowingRequest", b =>
+                {
+                    b.Navigation("BorrowRecord");
+
+                    b.Navigation("PickupPasses");
                 });
 
             modelBuilder.Entity("LibraryMS.Core.Domain.Entities.Category", b =>

@@ -45,10 +45,6 @@ namespace LibraryMS.Core.Application.Dtos.Book.Validators
             RuleFor(x => x.TotalCopies)
                 .GreaterThanOrEqualTo(0);
 
-            RuleFor(x => x.AvailableCopies)
-                .GreaterThanOrEqualTo(0)
-                .LessThanOrEqualTo(x => x.TotalCopies)
-                .WithMessage("Available copies cannot exceed total copies.");
 
             // Cover image validation
             RuleFor(x => x.CoverFile)

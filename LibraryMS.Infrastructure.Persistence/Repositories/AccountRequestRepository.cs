@@ -19,13 +19,13 @@ namespace LibraryMS.Infrastructure.Persistence.Repositories
         }
 
 
-        public async Task<AccountRequest?> ChangeStatus(int AccountRequestId, AccountRequestStatus status, string userId, string? rejectionReason)
+        public async Task<AccountRequest?> ChangeStatus(int accountRequestId, AccountRequestStatus status, string reviewerId, string? rejectionReason)
         {
             try
             {
-                var entity = await _context.Set<AccountRequest>().FindAsync(AccountRequestId);
+                var entity = await _context.Set<AccountRequest>().FindAsync(accountRequestId);
                 if (entity == null)
-                    throw ApiException.NotFound($"Account request with ID {AccountRequestId} not found.");
+                    throw ApiException.NotFound($"Account request with ID {accountRequestId} not found.");
 
                 // Only update if the current status is pending
                 if (entity.Status != AccountRequestStatus.Pending)
@@ -40,13 +40,13 @@ namespace LibraryMS.Infrastructure.Persistence.Repositories
                     case AccountRequestStatus.Approved:
                         entity.Status = AccountRequestStatus.Approved;
                         entity.ReviewedAt = DateTime.UtcNow;
-                        entity.ReviewedBy = userId;
+                        entity.ReviewedBy = reviewerId;
                         entity.RejectionReason = rejectionReason;
                         break;
                     case AccountRequestStatus.Rejected:
                         entity.Status = AccountRequestStatus.Rejected;
                         entity.ReviewedAt = DateTime.UtcNow;
-                        entity.ReviewedBy = userId;
+                        entity.ReviewedBy = reviewerId;
                         entity.RejectionReason = rejectionReason;
 
                         break;

@@ -23,6 +23,7 @@ namespace LibraryMS.Tests.IntegrationTests.Persistence.Repositories
             return new BorrowRecord
             {
                 BorrowRecordId = id ?? 0,
+                ReceiptId = $"receipt-{id ?? 0}",
                 BookId = 1,
                 UserId = "test-user-id",
 
@@ -308,6 +309,7 @@ namespace LibraryMS.Tests.IntegrationTests.Persistence.Repositories
             // Arrange
             using var context = new LibraryMSContext(_dbContextOptions);
             var book = CreateBook();
+            book.AvailableCopies = book.TotalCopies - 1;
             await context.Books.AddAsync(book);
             var borrowRecord = CreateBorrowRecord();
             await context.BorrowRecords.AddAsync(borrowRecord);

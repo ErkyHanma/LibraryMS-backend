@@ -19,6 +19,7 @@
 
         // Navegation properties
         public ICollection<BorrowRecord>? BorrowRecords { get; set; }
+        public ICollection<BorrowingRequest>? BorrowingRequests { get; set; }
         public ICollection<BookCategory> BookCategories { get; set; } = new List<BookCategory>();
 
     }

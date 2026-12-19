@@ -35,6 +35,10 @@ namespace LibraryMS.WebApi.Handlers
                             exceptionTitle = "Forbidden";
                             httpContext.Response.StatusCode = (int)HttpStatusCode.Forbidden;
                             break;
+                        case (int)HttpStatusCode.Conflict:
+                            exceptionTitle = "Conflict";
+                            httpContext.Response.StatusCode = (int)HttpStatusCode.Conflict;
+                            break;
                         default:
                             httpContext.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
                             break;

@@ -9,6 +9,8 @@ using LibraryMS.Core.Domain.Common.Enum;
 using LibraryMS.Core.Domain.Entities;
 using LibraryMS.Core.Domain.Interfaces.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using System.Net;
 
 namespace LibraryMS.Core.Application.Services
 {
@@ -19,15 +21,17 @@ namespace LibraryMS.Core.Application.Services
         private readonly IEmailService _emailService;
         private readonly IEmailTemplateService _emailTemplateService;
         private readonly IMapper _mapper;
+        private readonly IConfiguration _configuration;
 
 
-        public AccountRequestService(IAccountRequestRepository accountRequestRepository, IUserService userService, IEmailService emailService, IEmailTemplateService emailTemplateService, IMapper mapper)
+        public AccountRequestService(IAccountRequestRepository accountRequestRepository, IUserService userService, IEmailService emailService, IEmailTemplateService emailTemplateService, IMapper mapper, IConfiguration configuration)
         {
             _accountRequestRepository = accountRequestRepository;
             _userService = userService;
             _emailService = emailService;
             _emailTemplateService = emailTemplateService;
             _mapper = mapper;
+            _configuration = configuration;
         }
 
         // Get all account requests with search, pagination, filtering by status, and sorting
@@ -147,7 +151,7 @@ namespace LibraryMS.Core.Application.Services
             return dto;
         }
 
-        public async Task<bool> ChangeRequestStatusAsync(int accountRequestId, AccountRequestStatus status, string userId, string? rejectionReason)
+        public async Task<bool> ChangeRequestStatusAsync(int accountRequestId, AccountRequestStatus status, string reviewerId, string? rejectionReason)
         {
             // Validate if account request exists
             var accountRequest = await _accountRequestRepository.GetByIdAsync(accountRequestId);
@@ -159,25 +163,28 @@ namespace LibraryMS.Core.Application.Services
             if (user == null)
                 throw ApiException.NotFound($"User associated with this request not found.");
 
-            var updatedRequest = await _accountRequestRepository.ChangeStatus(accountRequestId, status, userId, rejectionReason);
+            var updatedRequest = await _accountRequestRepository.ChangeStatus(accountRequestId, status, reviewerId, rejectionReason);
             if (updatedRequest == null)
                 return false;
 
             // If request is approved, update user status
             if (status == AccountRequestStatus.Approved)
-                await _userService.ChangeStatus(updatedRequest.UserId, UserStatus.Approved);
+                await _userService.ChangeStatus(updatedRequest.UserId, UserStatus.Approved, reviewerId);
 
             // Send confirmation email
+            var frontendUrl = _configuration["Frontend:Url"]?.TrimEnd('/') ?? string.Empty;
+            var loginUrl = string.IsNullOrWhiteSpace(frontendUrl) ? "#" : $"{frontendUrl}/auth/login";
             var subject = status == AccountRequestStatus.Approved ? "Account Approved" : "Account Rejected";
             var body = status == AccountRequestStatus.Approved
                 ? _emailTemplateService.Render("AccountApproved.html", new()
                     {
-                        { "Name", user.Name }
+                        { "Name", WebUtility.HtmlEncode(user.Name) },
+                        { "LoginUrl", WebUtility.HtmlEncode(loginUrl) }
                     })
                 : _emailTemplateService.Render("AccountRejected.html", new()
                     {
-                        { "Name", user.Name },
-                        { "RejectionReason", rejectionReason ?? "" }
+                        { "Name", WebUtility.HtmlEncode(user.Name) },
+                        { "RejectionReason", WebUtility.HtmlEncode(rejectionReason ?? "") }
                     });
 
             await _emailService.SendAsync(new EmailRequestDto

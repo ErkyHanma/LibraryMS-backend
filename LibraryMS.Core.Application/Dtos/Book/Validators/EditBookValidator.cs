@@ -43,10 +43,6 @@ public class EditBookValidator : AbstractValidator<EditBookDto>
         RuleFor(x => x.TotalCopies)
             .GreaterThan(0);
 
-        RuleFor(x => x.AvailableCopies)
-            .GreaterThanOrEqualTo(0)
-            .LessThanOrEqualTo(x => x.TotalCopies)
-            .WithMessage("Available copies cannot exceed total copies.");
 
         RuleFor(x => x.UpdatedAt)
             .LessThanOrEqualTo(DateTime.UtcNow)

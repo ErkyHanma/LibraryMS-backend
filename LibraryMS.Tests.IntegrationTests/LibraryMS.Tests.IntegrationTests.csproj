@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\LibraryMS.Core.Application\LibraryMS.Core.Application.csproj" />
     <ProjectReference Include="..\LibraryMS.Core.Domain\LibraryMS.Core.Domain.csproj" />
+    <ProjectReference Include="..\LibraryMS.Infrastructure.Identity\LibraryMS.Infrastructure.Identity.csproj" />
     <ProjectReference Include="..\LibraryMS.Infrastructure.Persistence\LibraryMS.Infrastructure.Persistence.csproj" />
   </ItemGroup>
 

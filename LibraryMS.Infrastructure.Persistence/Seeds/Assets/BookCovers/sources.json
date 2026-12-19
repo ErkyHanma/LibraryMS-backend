@@ -1,0 +1,32 @@
+[
+  {
+    "file": "clean-code.jpg",
+    "title": "Clean Code",
+    "isbn": "9780132350884",
+    "source": "https://books.google.com/books/content?id=hjEFCAAAQBAJ&printsec=frontcover&img=1&zoom=4"
+  },
+  {
+    "file": "the-pragmatic-programmer.jpg",
+    "title": "The Pragmatic Programmer",
+    "isbn": "9780135957059",
+    "source": "https://books.google.com/books/content?id=LhOlDwAAQBAJ&printsec=frontcover&img=1&zoom=4"
+  },
+  {
+    "file": "pedagogy-of-the-oppressed.jpg",
+    "title": "Pedagogy of the Oppressed",
+    "isbn": "9780826412768",
+    "source": "https://books.google.com/books/content?id=oKQMBAAAQBAJ&printsec=frontcover&img=1&zoom=4"
+  },
+  {
+    "file": "sapiens.jpg",
+    "title": "Sapiens: A Brief History of Humankind",
+    "isbn": "9780062316097",
+    "source": "https://books.google.com/books/content?id=FmyBAwAAQBAJ&printsec=frontcover&img=1&zoom=4"
+  },
+  {
+    "file": "guns-germs-and-steel.jpg",
+    "title": "Guns, Germs, and Steel: The Fates of Human Societies",
+    "isbn": "9780393354324",
+    "source": "https://books.google.com/books/content?id=XLo9DgAAQBAJ&printsec=frontcover&img=1&zoom=4"
+  }
+]

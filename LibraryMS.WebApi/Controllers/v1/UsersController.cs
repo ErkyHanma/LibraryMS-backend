@@ -19,7 +19,7 @@ namespace LibraryMS.WebApi.Controllers.v1
 
         // GET
         [HttpGet]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(UserListDto))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetAllUsers(
@@ -30,6 +30,12 @@ namespace LibraryMS.WebApi.Controllers.v1
             [FromQuery] int limit
             )
         {
+            if (User.IsInRole(nameof(Roles.Librarian)))
+            {
+                var circulationMembers = await _userService.GetCirculationMembersAsync(search, page, limit);
+                return Ok(circulationMembers);
+            }
+
             var users = await _userService.GetAllWithBorrowBookAsync(search, status, order, page, limit);
             return Ok(users);
         }
@@ -53,13 +59,21 @@ namespace LibraryMS.WebApi.Controllers.v1
 
         // GET
         [HttpGet("{id}/profile")]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}, {nameof(Roles.Demo)} ")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}, {nameof(Roles.Demo)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(UserProfileDto))]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetUserProfileById(string id)
         {
-            var user = await _userService.GetProfileById(id);
+            var currentUserId = CurrentUserId;
+
+            if (string.IsNullOrEmpty(currentUserId))
+                return Unauthorized();
+
+            var isAdmin = User.IsInRole(nameof(Roles.Admin));
+            var user = await _userService.GetProfileById(id, currentUserId, isAdmin);
 
             if (user == null)
                 return NotFound();
@@ -72,11 +86,19 @@ namespace LibraryMS.WebApi.Controllers.v1
         [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}")]
         [Consumes("multipart/form-data")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(UserDto))]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> EditUser(string id, [FromForm] EditUserDto dto)
         {
-            var user = await _userService.EditUserAsync(id, dto);
+            var currentUserId = CurrentUserId;
+
+            if (string.IsNullOrEmpty(currentUserId))
+                return Unauthorized();
+
+            var isAdmin = User.IsInRole(nameof(Roles.Admin));
+            var user = await _userService.EditUserAsync(id, dto, currentUserId, isAdmin);
 
             if (user == null)
                 return BadRequest("Failed to edit user.");
@@ -93,14 +115,16 @@ namespace LibraryMS.WebApi.Controllers.v1
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> ChangeUserRole(string id, [FromBody] ChangeRoleDto dto)
         {
+            var actorUserId = CurrentUserId;
+            if (string.IsNullOrEmpty(actorUserId))
+                return Unauthorized();
+
             if (!Enum.TryParse<Roles>(dto.Role, ignoreCase: true, out var roleEnum))
             {
                 return BadRequest(new { message = $"Invalid role '{dto.Role}'" });
             }
 
-            Console.WriteLine(roleEnum);
-
-            var success = await _userService.ChangeRole(id, roleEnum);
+            var success = await _userService.ChangeRole(id, roleEnum, actorUserId);
             if (!success)
                 return NotFound($"User with ID {id} not found");
 
@@ -116,13 +140,16 @@ namespace LibraryMS.WebApi.Controllers.v1
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> ChangeStatus(string id, [FromBody] ChangeStatusDto dto)
         {
+            var actorUserId = CurrentUserId;
+            if (string.IsNullOrEmpty(actorUserId))
+                return Unauthorized();
 
             if (!Enum.TryParse<UserStatus>(dto.Status, ignoreCase: true, out var statusEnum))
             {
                 return BadRequest($"Invalid status {dto.Status}");
             }
 
-            var success = await _userService.ChangeStatus(id, statusEnum);
+            var success = await _userService.ChangeStatus(id, statusEnum, actorUserId);
             if (!success)
                 return NotFound($"User with ID {id} not found");
 

@@ -1,4 +1,5 @@
-﻿using LibraryMS.Core.Domain.Entities;
+﻿using LibraryMS.Core.Domain.Common.Enum;
+using LibraryMS.Core.Domain.Entities;
 using LibraryMS.Core.Domain.Interfaces.Repositories;
 using LibraryMS.Infrastructure.Persistence.Contexts;
 using LibraryMS.Infrastructure.Persistence.Repositories.Base;
@@ -79,6 +80,59 @@ namespace LibraryMS.Infrastructure.Persistence.Repositories
             {
                 throw new Exception($"Error updating book with Id {id}.", ex);
             }
+        }
+
+        public async Task<bool> TryDecrementAvailableCopiesAsync(int bookId)
+        {
+            if (_context.Database.IsNpgsql())
+            {
+                var affected = await _context.Books
+                    .Where(b => b.BookId == bookId && b.AvailableCopies > 0)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(b => b.AvailableCopies, b => b.AvailableCopies - 1));
+
+                return affected > 0;
+            }
+
+            var book = await _context.Books.FindAsync(bookId);
+
+            if (book == null || book.AvailableCopies <= 0)
+                return false;
+
+            book.AvailableCopies -= 1;
+            return true;
+        }
+
+        public async Task<bool> TryIncrementAvailableCopiesAsync(int bookId)
+        {
+            if (_context.Database.IsNpgsql())
+            {
+                var affected = await _context.Books
+                    .Where(b => b.BookId == bookId && b.AvailableCopies < b.TotalCopies)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(b => b.AvailableCopies, b => b.AvailableCopies + 1));
+
+                return affected > 0;
+            }
+
+            var book = await _context.Books.FindAsync(bookId);
+
+            if (book == null || book.AvailableCopies >= book.TotalCopies)
+                return false;
+
+            book.AvailableCopies += 1;
+            return true;
+        }
+
+        public async Task<int> CountCommittedCopiesAsync(int bookId)
+        {
+            var activeLoans = await _context.BorrowRecords
+                .CountAsync(br => br.BookId == bookId && br.ReturnDate == null);
+
+            var reservedCopies = await _context.BorrowingRequests
+                .CountAsync(br => br.BookId == bookId && br.Status == BorrowingRequestStatus.Approved);
+
+            return activeLoans + reservedCopies;
         }
     }
 }

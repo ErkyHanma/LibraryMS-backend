@@ -1,15 +1,17 @@
 ﻿using LibraryMS.Core.Domain.Common.Enum;
 using LibraryMS.Infrastructure.Identity.Entities;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace LibraryMS.Infrastructure.Identity.Seeds
 {
-    public class DefaultUser
+    public static class DefaultUser
     {
-        public static async Task SeedAsync(UserManager<User> userManager, IConfiguration config)
+        private const string DefaultUserPassword = "Pa$$word123";
+
+        public static async Task SeedAsync(UserManager<User> userManager, ILogger logger)
         {
+            var now = DateTime.UtcNow;
             var user = new User
             {
                 Name = "Edward",
@@ -17,25 +19,13 @@ namespace LibraryMS.Infrastructure.Identity.Seeds
                 UserName = "DefaultUser",
                 Email = "user@example.com",
                 EmailConfirmed = true,
-                JoinedAt = DateTime.UtcNow,
+                JoinedAt = now,
                 Status = UserStatus.Approved,
                 UniversityId = "2026-0001",
-                CreatedAt = DateTime.UtcNow
-
+                CreatedAt = now
             };
 
-
-            var password = config.GetValue<string>("Password:DefaultPassword");
-
-            if (await userManager.Users.AllAsync(u => u.Id != user.Id))
-            {
-                if (!await userManager.Users
-                    .AnyAsync(u => u.Email == user.Email || u.UniversityId == user.UniversityId) && password != null)
-                {
-                    await userManager.CreateAsync(user, "Pa$$word123");
-                    await userManager.AddToRoleAsync(user, Roles.User.ToString());
-                }
-            }
+            await SeedUserHelper.SeedUserAsync(userManager, user, DefaultUserPassword, Roles.User, logger);
         }
     }
 }

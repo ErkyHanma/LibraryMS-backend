@@ -5,9 +5,12 @@ using LibraryMS.Core.Application.Exceptions;
 using LibraryMS.Core.Application.Interfaces;
 using LibraryMS.Core.Domain.Common.Enum;
 using LibraryMS.Core.Domain.Interfaces.Repositories;
+using LibraryMS.Infrastructure.Identity.Contexts;
 using LibraryMS.Infrastructure.Identity.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using System.Data;
 using System.Net;
 
 namespace LibraryMS.Infrastructure.Identity.Services
@@ -17,15 +20,21 @@ namespace LibraryMS.Infrastructure.Identity.Services
         private readonly UserManager<User> _userManager;
         private readonly ICloudinaryService _cloudinaryService;
         private readonly IBorrowRecordRepository _borrowRecordRepository;
+        private readonly IdentityContext _identityContext;
+        private readonly ISecurityAuditService _securityAuditService;
 
         public UserService(
             UserManager<User> userManager,
             ICloudinaryService cloudinaryService,
-            IBorrowRecordRepository borrowRecordRepository)
+            IBorrowRecordRepository borrowRecordRepository,
+            IdentityContext identityContext,
+            ISecurityAuditService securityAuditService)
         {
             _userManager = userManager;
             _cloudinaryService = cloudinaryService;
             _borrowRecordRepository = borrowRecordRepository;
+            _identityContext = identityContext;
+            _securityAuditService = securityAuditService;
         }
 
         // Get all users with optional search, sorting, filtering and pagination
@@ -220,6 +229,81 @@ namespace LibraryMS.Infrastructure.Identity.Services
             return await users.Select(u => u.Id).ToListAsync();
         }
 
+        public async Task<List<string>> GetMemberUserIds(string? search)
+        {
+            var members = await _userManager.GetUsersInRoleAsync(Roles.User.ToString());
+            var memberIds = members.Select(user => user.Id).ToArray();
+            var users = _userManager.Users.Where(user => memberIds.Contains(user.Id));
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var normalizedSearch = search.ToLower();
+                users = users.Where(user =>
+                    user.Name.ToLower().Contains(normalizedSearch) ||
+                    user.LastName.ToLower().Contains(normalizedSearch) ||
+                    user.UniversityId.ToLower().Contains(normalizedSearch));
+            }
+
+            return await users.Select(user => user.Id).ToListAsync();
+        }
+
+        public async Task<PaginatedResult<CirculationMemberDto>> GetCirculationMembersAsync(
+            string? search,
+            int page = 1,
+            int limit = 10)
+        {
+            if (page < 1)
+                page = 1;
+
+            if (limit < 1)
+                limit = 10;
+
+            if (limit > 100)
+                limit = 100;
+
+            var members = await _userManager.GetUsersInRoleAsync(Roles.User.ToString());
+            var memberIds = members.Select(user => user.Id).ToArray();
+            var users = _userManager.Users
+                .Where(user => memberIds.Contains(user.Id))
+                .Where(user => user.EmailConfirmed && user.Status == UserStatus.Approved);
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var normalizedSearch = search.ToLower();
+                users = users.Where(user =>
+                    user.Name.ToLower().Contains(normalizedSearch) ||
+                    user.LastName.ToLower().Contains(normalizedSearch) ||
+                    user.UniversityId.ToLower().Contains(normalizedSearch));
+            }
+
+            var total = await users.CountAsync();
+            var memberPage = await users
+                .OrderBy(user => user.Name)
+                .ThenBy(user => user.LastName)
+                .Skip((page - 1) * limit)
+                .Take(limit)
+                .Select(user => new CirculationMemberDto
+                {
+                    Id = user.Id,
+                    Name = user.Name,
+                    LastName = user.LastName,
+                    UniversityId = user.UniversityId
+                })
+                .ToListAsync();
+
+            return new PaginatedResult<CirculationMemberDto>
+            {
+                Data = memberPage,
+                Meta = new PageMetadata
+                {
+                    Page = page,
+                    Limit = limit,
+                    Total = total,
+                    TotalPage = (int)Math.Ceiling(total / (double)limit)
+                }
+            };
+        }
+
         public async Task<int> GetTotalUserCountAsync()
         {
             return await _userManager.Users.Where(u => u.Status != UserStatus.Pending).CountAsync();
@@ -296,8 +380,11 @@ namespace LibraryMS.Infrastructure.Identity.Services
             return userDto;
         }
 
-        public async Task<UserProfileDto?> GetProfileById(string Id)
+        public async Task<UserProfileDto?> GetProfileById(string Id, string currentUserId, bool isAdmin)
         {
+            if (!isAdmin && Id != currentUserId)
+                throw ApiException.Forbidden("You are not allowed to view this profile.");
+
             var user = await _userManager.FindByIdAsync(Id);
 
             if (user == null)
@@ -335,28 +422,101 @@ namespace LibraryMS.Infrastructure.Identity.Services
             return userDto;
         }
 
-        public async Task<bool> ChangeRole(string id, Roles role)
+        public async Task<bool> ChangeRole(string id, Roles role, string actorUserId)
         {
+            if (id == actorUserId)
+                throw ApiException.Forbidden("You cannot change your own role.");
+
+            if (role == Roles.Demo)
+                throw ApiException.BadRequest("The demo role cannot be assigned to an account.");
+
             var user = await _userManager.FindByIdAsync(id);
             if (user == null)
                 return false;
 
-            // Remove existing roles
-            var currentRoles = await _userManager.GetRolesAsync(user);
-            await _userManager.RemoveFromRolesAsync(user, currentRoles);
+            if (await HasUnacceptedStaffInvitationAsync(id))
+                throw ApiException.Conflict("This account has an unaccepted staff invitation.");
 
-            // Add new role
+            var currentRoles = await _userManager.GetRolesAsync(user);
+            if (currentRoles.Contains(role.ToString(), StringComparer.OrdinalIgnoreCase))
+                return true;
+
+            var currentRole = currentRoles.FirstOrDefault();
+            if (currentRole == Roles.Demo.ToString())
+                throw ApiException.Forbidden("The demo account role cannot be changed.");
+
+            if (role != Roles.User)
+            {
+                if (user.Status != UserStatus.Approved)
+                    throw ApiException.Forbidden("Only approved accounts can be promoted to a staff role.");
+
+                if (!user.EmailConfirmed)
+                    throw ApiException.Forbidden("Only email-confirmed accounts can be promoted to a staff role.");
+            }
+
+            if (role == Roles.Librarian && currentRole != Roles.User.ToString())
+                throw ApiException.Forbidden("Only active library members can be promoted to Librarian.");
+
+            await using var transaction = await BeginTransactionIfRelationalAsync();
+            if (currentRole == Roles.Admin.ToString())
+            {
+                if (role != Roles.Admin)
+                {
+                    var isActiveAdmin = user.Status == UserStatus.Approved && user.EmailConfirmed;
+                    if (isActiveAdmin)
+                    {
+                        var activeAdminCount = await GetActiveAdminCountAsync();
+                        if (activeAdminCount <= 1)
+                            throw ApiException.Conflict("The last Admin cannot be demoted.");
+                    }
+                }
+            }
+
+            var removeResult = await _userManager.RemoveFromRolesAsync(user, currentRoles);
+            if (!removeResult.Succeeded)
+                throw ApiException.InternalServerError("The existing role could not be removed.");
+
             var result = await _userManager.AddToRoleAsync(user, role.ToString());
-            return result.Succeeded;
+            if (!result.Succeeded)
+                throw ApiException.InternalServerError("The new role could not be assigned.");
+
+            await _identityContext.RefreshTokens
+                .Where(refreshToken => refreshToken.UserId == user.Id)
+                .ExecuteDeleteAsync();
+            await _securityAuditService.RecordAsync(
+                actorUserId,
+                user.Id,
+                $"RoleChanged:{currentRole}->{role}");
+
+            if (transaction != null)
+                await transaction.CommitAsync();
+
+            return true;
         }
 
-        public async Task<bool> ChangeStatus(string id, UserStatus status)
+        public async Task<bool> ChangeStatus(string id, UserStatus status, string actorUserId)
         {
             var user = await _userManager.FindByIdAsync(id);
 
             if (user == null)
                 return false;
 
+            if (await HasUnacceptedStaffInvitationAsync(id))
+                throw ApiException.Conflict("This account has an unaccepted staff invitation.");
+
+            await using var transaction = await BeginTransactionIfRelationalAsync();
+            var userRoles = await _userManager.GetRolesAsync(user);
+            if (status == UserStatus.Blocked)
+            {
+                if (userRoles.Contains(Roles.Admin.ToString()))
+                {
+                    var activeAdminCount = await GetActiveAdminCountAsync();
+                    if (activeAdminCount <= 1)
+                        throw ApiException.Conflict("The last Admin cannot be blocked.");
+                }
+            }
+
+            var previousStatus = user.Status;
             switch (status)
             {
                 case UserStatus.Approved:
@@ -378,11 +538,31 @@ namespace LibraryMS.Infrastructure.Identity.Services
             }
 
             var result = await _userManager.UpdateAsync(user);
-            return result.Succeeded;
+            if (!result.Succeeded)
+                return false;
+
+            if (status == UserStatus.Blocked)
+            {
+                await _identityContext.RefreshTokens
+                    .Where(refreshToken => refreshToken.UserId == user.Id)
+                    .ExecuteDeleteAsync();
+            }
+
+            await _securityAuditService.RecordAsync(
+                actorUserId,
+                user.Id,
+                $"StatusChanged:{previousStatus}->{status}");
+
+            if (transaction != null)
+                await transaction.CommitAsync();
+
+            return true;
         }
 
-        public async Task<UserDto> EditUserAsync(string id, EditUserDto dto)
+        public async Task<UserDto> EditUserAsync(string id, EditUserDto dto, string currentUserId, bool isAdmin)
         {
+            if (!isAdmin && id != currentUserId)
+                throw ApiException.Forbidden("You are not allowed to edit this profile.");
 
             ImageUploadResultDto? newImage = null;
             var existingProfileImageKey = string.Empty;
@@ -455,6 +635,27 @@ namespace LibraryMS.Infrastructure.Identity.Services
                 throw new ApiException($"There is no account registered with this user ID: {id}", (int)HttpStatusCode.NotFound);
 
             await _userManager.DeleteAsync(user);
+        }
+
+        private async Task<IDbContextTransaction?> BeginTransactionIfRelationalAsync()
+        {
+            if (!_identityContext.Database.IsRelational())
+                return null;
+
+            return await _identityContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        }
+
+        private async Task<int> GetActiveAdminCountAsync()
+        {
+            var administrators = await _userManager.GetUsersInRoleAsync(Roles.Admin.ToString());
+            return administrators.Count(user =>
+                user.EmailConfirmed && user.Status == UserStatus.Approved);
+        }
+
+        private Task<bool> HasUnacceptedStaffInvitationAsync(string userId)
+        {
+            return _identityContext.StaffInvitations
+                .AnyAsync(invitation => invitation.UserId == userId && invitation.AcceptedAtUtc == null);
         }
 
     }

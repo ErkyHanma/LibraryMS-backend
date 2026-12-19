@@ -11,6 +11,7 @@ using LibraryMS.Core.Domain.Entities;
 using LibraryMS.Infrastructure.Persistence.Contexts;
 using LibraryMS.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Moq;
 
 namespace LibraryMS.Tests.UnitTests.Services
@@ -21,6 +22,7 @@ namespace LibraryMS.Tests.UnitTests.Services
         private readonly Mock<IEmailService> _emailService;
         private readonly Mock<IEmailTemplateService> _emailTemplateService;
         private readonly Mock<IUserService> _userServiceMock;
+        private readonly Mock<IConfiguration> _configuration;
         private readonly IMapper _mapper;
 
         public AccountRequestServiceTest()
@@ -38,6 +40,8 @@ namespace LibraryMS.Tests.UnitTests.Services
             _emailService = new Mock<IEmailService>();
             _emailTemplateService = new Mock<IEmailTemplateService>();
             _userServiceMock = new Mock<IUserService>();
+            _configuration = new Mock<IConfiguration>();
+            _configuration.Setup(c => c["Frontend:Url"]).Returns("https://library.example.com");
         }
 
 
@@ -52,7 +56,8 @@ namespace LibraryMS.Tests.UnitTests.Services
                 _userServiceMock.Object,
                 _emailService.Object,
                 _emailTemplateService.Object,
-                _mapper
+                _mapper,
+                _configuration.Object
             );
         }
 
@@ -205,7 +210,7 @@ namespace LibraryMS.Tests.UnitTests.Services
             var result = await service.ChangeRequestStatusAsync(
                 request.AccountRequestId,
                 AccountRequestStatus.Approved,
-                null,
+                "admin-1",
                 null);
 
             // Assert
@@ -216,8 +221,42 @@ namespace LibraryMS.Tests.UnitTests.Services
                 Times.Once);
 
             _userServiceMock.Verify(
-                x => x.ChangeStatus(request.UserId, UserStatus.Approved),
+                x => x.ChangeStatus(request.UserId, UserStatus.Approved, "admin-1"),
                 Times.Once);
+        }
+
+
+        [Fact]
+        public async Task ChangeRequestStatusAsync_Should_Store_The_Supplied_Reviewer()
+        {
+            // Arrange
+            var service = CreateService();
+            var context = new LibraryMSContext(_dbContextOptions);
+
+            var request = CreateAccountRequest(1);
+            context.AccountRequests.Add(request);
+            await context.SaveChangesAsync();
+
+            _userServiceMock.Setup(x => x.GetById(request.UserId))
+                .ReturnsAsync(CreateUserDto(request.UserId));
+
+            _emailService.Setup(x =>
+                x.SendAsync(It.IsAny<EmailRequestDto>()))
+                .Returns(Task.CompletedTask);
+
+            // Act
+            await service.ChangeRequestStatusAsync(
+                request.AccountRequestId,
+                AccountRequestStatus.Approved,
+                "admin-1",
+                null);
+
+            // Assert
+            var stored = await new LibraryMSContext(_dbContextOptions)
+                .AccountRequests
+                .SingleAsync(ar => ar.AccountRequestId == request.AccountRequestId);
+
+            stored.ReviewedBy.Should().Be("admin-1");
         }
 
 
@@ -243,7 +282,7 @@ namespace LibraryMS.Tests.UnitTests.Services
             var result = await service.ChangeRequestStatusAsync(
                 request.AccountRequestId,
                 AccountRequestStatus.Rejected,
-                null,
+                "admin-1",
                 "Invalid data");
 
             // Assert
@@ -259,7 +298,7 @@ namespace LibraryMS.Tests.UnitTests.Services
 
             // Act
             Func<Task> act = () =>
-                service.ChangeRequestStatusAsync(999, AccountRequestStatus.Approved, null, null);
+                service.ChangeRequestStatusAsync(999, AccountRequestStatus.Approved, "admin-1", null);
 
             // Assert
             await act.Should().ThrowAsync<ApiException>()

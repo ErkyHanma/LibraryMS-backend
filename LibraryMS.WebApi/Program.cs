@@ -1,4 +1,5 @@
 using LibraryMS.Core.Application.IOC;
+using LibraryMS.Core.Domain.Settings;
 using LibraryMS.Infrastructure.Identity.Contexts;
 using LibraryMS.Infrastructure.Identity.IOC;
 using LibraryMS.Infrastructure.Persistence.Contexts;
@@ -6,6 +7,7 @@ using LibraryMS.Infrastructure.Persistence.IOC;
 using LibraryMS.Infrastructure.Shared.IOC;
 using LibraryMS.WebApi.Extensions;
 using LibraryMS.WebApi.Handlers;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Serialization;
@@ -34,7 +36,11 @@ builder.Services.AddIdentityLayerIocForWebApi(builder.Configuration);
 builder.Services.AddApplicationLayerIOC();
 builder.Services.AddSharedLayerIOC(builder.Configuration);
 
+// Settings
+builder.Services.Configure<LoanPolicy>(builder.Configuration.GetSection("LoanPolicy"));
 
+
+builder.Services.AddDataProtection();
 builder.Services.AddHealthChecks();
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -84,8 +90,11 @@ if (!builder.Configuration.GetValue<bool>("UseInMemoryDatabase"))
     await libraryContext.Database.MigrateAsync();
 }
 
-await app.Services.RunIdentitySeedAsync(builder.Configuration);
-await app.Services.RunLibrarySeedAsync();
+var seedDemoData = builder.Configuration.GetValue<bool?>("Seed:DemoData")
+    ?? builder.Environment.IsDevelopment();
+
+await app.Services.RunIdentitySeedAsync(builder.Configuration, seedDemoData);
+await app.Services.RunLibrarySeedAsync(builder.Configuration, seedDemoData);
 
 if (app.Environment.IsDevelopment())
 {

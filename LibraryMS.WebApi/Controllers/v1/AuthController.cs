@@ -1,6 +1,7 @@
 ﻿using Asp.Versioning;
 using LibraryMS.Core.Application.Dtos.Auth;
 using LibraryMS.Core.Application.Dtos.User;
+using LibraryMS.Core.Application.Dtos.StaffInvitation;
 using LibraryMS.Core.Application.Interfaces;
 using LibraryMS.Core.Domain.Common.Enum;
 using Microsoft.AspNetCore.Authorization;
@@ -13,11 +14,16 @@ namespace LibraryMS.WebApi.Controllers.v1
     {
         private readonly IAuthService _authService;
         private readonly IUserService _userService;
+        private readonly IStaffInvitationService _staffInvitationService;
 
-        public AuthController(IAuthService authService, IUserService userService)
+        public AuthController(
+            IAuthService authService,
+            IUserService userService,
+            IStaffInvitationService staffInvitationService)
         {
             _authService = authService;
             _userService = userService;
+            _staffInvitationService = staffInvitationService;
         }
 
         [HttpPost("login")]
@@ -46,8 +52,19 @@ namespace LibraryMS.WebApi.Controllers.v1
             return Ok(await _authService.SignUpAsync(dto));
         }
 
+        [HttpPost("accept-staff-invitation")]
+        [AllowAnonymous]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> AcceptStaffInvitation([FromBody] AcceptStaffInvitationDto dto)
+        {
+            await _staffInvitationService.AcceptAsync(dto);
+            return NoContent();
+        }
+
         [HttpGet("me")]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}, {nameof(Roles.Demo)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}, {nameof(Roles.User)}, {nameof(Roles.Demo)}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(UserDto))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetUser()
@@ -78,7 +95,7 @@ namespace LibraryMS.WebApi.Controllers.v1
         }
 
         [HttpPost("revoke")]
-        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.User)}, {nameof(Roles.Demo)}")]
+        [Authorize(Roles = $"{nameof(Roles.Admin)}, {nameof(Roles.Librarian)}, {nameof(Roles.User)}, {nameof(Roles.Demo)}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
