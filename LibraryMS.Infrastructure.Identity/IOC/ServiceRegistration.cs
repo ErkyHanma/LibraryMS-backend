@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Newtonsoft.Json;
 using System.Text;
@@ -181,18 +182,27 @@ namespace LibraryMS.Infrastructure.Identity.IOC
         }
 
         #region Seeds
-        public static async Task RunIdentitySeedAsync(this IServiceProvider service, IConfiguration config)
+        public static async Task RunIdentitySeedAsync(
+            this IServiceProvider service,
+            IConfiguration config,
+            bool seedDemoData)
         {
             using var scope = service.CreateScope();
             var servicesProvider = scope.ServiceProvider;
 
             var userManager = servicesProvider.GetRequiredService<UserManager<User>>();
             var roleManager = servicesProvider.GetRequiredService<RoleManager<IdentityRole>>();
+            var logger = servicesProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Seeds.Identity");
 
             await DefaultRoles.SeedAsync(roleManager);
-            await DefaultAdminUser.SeedAsync(userManager, config);
-            await DefaultUser.SeedAsync(userManager, config);
-            await DefaultDemoUser.SeedAsync(userManager);
+            await DefaultAdminUser.SeedAsync(userManager, config, seedDemoData, logger);
+
+            if (!seedDemoData)
+                return;
+
+            await DefaultLibrarianUser.SeedAsync(userManager, logger);
+            await DefaultUser.SeedAsync(userManager, logger);
+            await DefaultDemoUser.SeedAsync(userManager, logger);
         }
         #endregion
 

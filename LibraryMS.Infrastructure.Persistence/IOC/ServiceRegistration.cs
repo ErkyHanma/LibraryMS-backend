@@ -1,9 +1,11 @@
-﻿using LibraryMS.Core.Domain.Interfaces.Repositories;
+﻿using LibraryMS.Core.Application.Interfaces;
+using LibraryMS.Core.Domain.Interfaces.Repositories;
 using LibraryMS.Infrastructure.Persistence.Contexts;
 using LibraryMS.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace LibraryMS.Infrastructure.Persistence.IOC
 {
@@ -71,15 +73,34 @@ namespace LibraryMS.Infrastructure.Persistence.IOC
             "Historical Fiction",
             "Thriller",
             "Biography",
-            "Self-Help"
+            "Self-Help",
+            "History"
         ];
 
-        public static async Task RunLibrarySeedAsync(this IServiceProvider serviceProvider)
+        public static async Task RunLibrarySeedAsync(
+            this IServiceProvider serviceProvider,
+            IConfiguration config,
+            bool seedDemoData)
         {
+            if (!seedDemoData)
+                return;
+
             using var scope = serviceProvider.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<LibraryMSContext>();
+            var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Seeds.Library");
 
             await DefaultCategory.SeedAsync(context, Categories);
+
+            if (string.IsNullOrWhiteSpace(config["Cloudinary:CloudName"])
+                || string.IsNullOrWhiteSpace(config["Cloudinary:ApiKey"])
+                || string.IsNullOrWhiteSpace(config["Cloudinary:ApiSecret"]))
+            {
+                logger.LogWarning("Skipping seed books because Cloudinary is not configured");
+                return;
+            }
+
+            var cloudinaryService = scope.ServiceProvider.GetRequiredService<ICloudinaryService>();
+            await DefaultBook.SeedAsync(context, cloudinaryService, logger);
         }
 
         #endregion

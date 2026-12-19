@@ -25,4 +25,10 @@
     <ProjectReference Include="..\LibraryMS.Infrastructure.Identity\LibraryMS.Infrastructure.Identity.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="Seeds\Assets\BookCovers\**\*.*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>

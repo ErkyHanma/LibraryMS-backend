@@ -91,7 +91,8 @@ jobs:
                 "cloudinary-url=${{ secrets.CLOUDINARY_URL }}" \
                 "smtp-from=${{ secrets.SMTP_FROM }}" \
                 "smtp-user=${{ secrets.SMTP_USER }}" \
-                "smtp-pass=${{ secrets.SMTP_PASS }}"
+                "smtp-pass=${{ secrets.SMTP_PASS }}" \
+                "seed-admin-password=${{ secrets.SEED_ADMIN_PASSWORD }}"
                 
 
             az containerapp update \
@@ -108,4 +109,7 @@ jobs:
                 "Frontend__Url=${{ secrets.FRONTEND_URL }}" \
                 "MailSettings__EmailFrom=secretref:smtp-from" \
                 "MailSettings__SmtpUser=secretref:smtp-user" \
-                "MailSettings__SmtpPass=secretref:smtp-pass"
+                "MailSettings__SmtpPass=secretref:smtp-pass" \
+                "Seed__DemoData=true" \
+                "Seed__AdminEmail=yenzel.bt@hotmail.com" \
+                "Seed__AdminPassword=secretref:seed-admin-password"

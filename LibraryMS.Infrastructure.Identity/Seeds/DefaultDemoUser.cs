@@ -1,14 +1,17 @@
 ﻿using LibraryMS.Core.Domain.Common.Enum;
 using LibraryMS.Infrastructure.Identity.Entities;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace LibraryMS.Infrastructure.Identity.Seeds
 {
     public static class DefaultDemoUser
     {
-        public static async Task SeedAsync(UserManager<User> userManager)
+        private const string DefaultDemoPassword = "DemoPa$$word123";
+
+        public static async Task SeedAsync(UserManager<User> userManager, ILogger logger)
         {
+            var now = DateTime.UtcNow;
             var user = new User
             {
                 Name = "Demo",
@@ -16,22 +19,13 @@ namespace LibraryMS.Infrastructure.Identity.Seeds
                 UserName = "DemoUser",
                 Email = "demo@example.com",
                 EmailConfirmed = true,
-                JoinedAt = DateTime.UtcNow,
+                JoinedAt = now,
                 Status = UserStatus.Approved,
                 UniversityId = "2025-0000",
-                CreatedAt = DateTime.UtcNow
-
+                CreatedAt = now
             };
 
-            if (await userManager.Users.AllAsync(u => u.Id != user.Id))
-            {
-                if (!await userManager.Users
-                    .AnyAsync(u => u.Email == user.Email || u.UniversityId == user.UniversityId))
-                {
-                    await userManager.CreateAsync(user, "DemoPa$$word123");
-                    await userManager.AddToRoleAsync(user, Roles.Demo.ToString());
-                }
-            }
+            await SeedUserHelper.SeedUserAsync(userManager, user, DefaultDemoPassword, Roles.Demo, logger);
         }
     }
 }

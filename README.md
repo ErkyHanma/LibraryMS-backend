@@ -231,6 +231,9 @@ The following files are git-ignored and must be created manually. Add your setti
     "ApiKey": "your_api_key",
     "ApiSecret": "your_api_secret"
   },
+  "Seed": {
+    "DemoData": true
+  },
   "EmailSettings": {
     "Host": "smtp.your-provider.com",
     "Port": 587,
@@ -239,6 +242,12 @@ The following files are git-ignored and must be created manually. Add your setti
   }
 }
 ```
+
+#### Seed data
+
+On startup, the API seeds roles in every environment. Demo data is controlled by `Seed:DemoData`, which defaults to `true` in Development and `false` in other environments. When enabled, it creates the default admin, librarian, member, and demo accounts, the default categories, and five sample books whose cover images are uploaded to Cloudinary from `LibraryMS.Infrastructure.Persistence/Seeds/Assets/BookCovers/`. Book seeding is skipped when Cloudinary is not configured. The seeded account passwords are hardcoded for demonstration purposes.
+
+In production, create the first admin by setting `Seed:AdminEmail` and `Seed:AdminPassword`.
 
 ---
 
@@ -272,7 +281,7 @@ docker run -p 8080:8080 libraryms-backend
 
 ## ⚠️ Disclaimer
 
-All books, user data, and any other content present in this application are **entirely fictional and for demonstration purposes only**. I do not own, claim ownership of, or have any affiliation with any of the books or entities referenced within the platform. LibraryMS is not a real library or registered organization of any kind — it is a **personal portfolio project** built purely for educational purposes and to demonstrate full-stack software development skills. Any resemblance to real institutions, persons, or published works is coincidental.
+User data and sample library content are included for demonstration purposes only. Seeded book metadata and cover images belong to their respective authors and publishers and are included solely to demonstrate the platform's catalog features. I do not own, claim ownership of, or have any affiliation with the books or entities referenced within the platform. LibraryMS is not a real library or registered organization of any kind — it is a **personal portfolio project** built purely for educational purposes and to demonstrate full-stack software development skills.
 
 ---
 

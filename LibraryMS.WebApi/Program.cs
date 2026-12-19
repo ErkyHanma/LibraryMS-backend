@@ -90,8 +90,11 @@ if (!builder.Configuration.GetValue<bool>("UseInMemoryDatabase"))
     await libraryContext.Database.MigrateAsync();
 }
 
-await app.Services.RunIdentitySeedAsync(builder.Configuration);
-await app.Services.RunLibrarySeedAsync();
+var seedDemoData = builder.Configuration.GetValue<bool?>("Seed:DemoData")
+    ?? builder.Environment.IsDevelopment();
+
+await app.Services.RunIdentitySeedAsync(builder.Configuration, seedDemoData);
+await app.Services.RunLibrarySeedAsync(builder.Configuration, seedDemoData);
 
 if (app.Environment.IsDevelopment())
 {
